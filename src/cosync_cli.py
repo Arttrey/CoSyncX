@@ -128,9 +128,13 @@ def main(argv=None):
     return 0
 
 
-if __name__=='__main__':
+def run(argv=None):
     try:
-        sys.exit(main())
+        return main(argv)
     except (OSError,ValueError,TypeError,backup.BackupError,sqlite3.Error):
         print('Check configuration, file permissions, backup integrity and output directory.',file=sys.stderr)
-        sys.exit(2)
+        return 2
+
+
+if __name__=='__main__':
+    sys.exit(run())

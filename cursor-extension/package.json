@@ -14,7 +14,8 @@
   "main": "./extension.js",
   "files": [
     "extension.js",
-    "restore-status.js"
+    "restore-status.js",
+    "LICENSE"
   ],
   "contributes": {
     "commands": [

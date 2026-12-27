@@ -13,6 +13,7 @@ dependencies = ["cryptography>=42"]
 
 [project.scripts]
 cosyncx = "cosyncx:main"
+cosyncx-plugin = "cosync_cli:run"
 cosyncx-engine = "cosync_engine:main"
 cosyncx-build-engine = "cosync_vendor:main"
 nexus-sync = "nexus_sync:main"

@@ -18,11 +18,7 @@ import cosync_direct_restore
 def main(argv=None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     if arguments and arguments[0] == 'plugin':
-        try:
-            return cosync_cli.main(arguments[1:])
-        except (OSError, ValueError, TypeError, cosync_cli.backup.BackupError, cosync_cli.sqlite3.Error):
-            print('Check configuration, file permissions and backup integrity.', file=sys.stderr)
-            return 2
+        return cosync_cli.run(arguments[1:])
     if arguments and arguments[0] == 'engine':
         return cosync_engine.main(arguments[1:])
     if arguments and arguments[0] == 'ui':

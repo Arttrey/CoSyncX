@@ -483,6 +483,8 @@ def reindex_mock_profile(profile: Path, shared: Path, key: bytes, target_root: P
             or target_nexus in profile.parents or profile in target_nexus.parents):
         raise ns.SyncError('Моковые папки недоступны')
     catalogue = ns._chat_catalog(profile, include_unsupported=True)
+    if any(entry['folder'] == 'archived_sessions' for group in catalogue.values() for entry in group):
+        raise ns.SyncError('Archived histories are outside the active mock reindex scope')
     items = catalogue.get(thread_id, [])
     if (len(items) != 1 or items[0]['folder'] != 'sessions'
             or items[0]['unsupported'] not in (None, 'PAGINATED')):
