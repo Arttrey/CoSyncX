@@ -31,11 +31,15 @@ def _title_lock(path: Path):
         raise ns.SyncError('Invalid title coordination path')
     if os.name != 'nt' and (path.parent.stat().st_uid != os.getuid() or stat.S_IMODE(path.parent.stat().st_mode) & 0o022):
         raise ns.SyncError('Title coordination directory is not private')
-    import fcntl
     fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o600)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode): raise ns.SyncError('Invalid title coordination file')
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
     finally:
         os.close(fd)

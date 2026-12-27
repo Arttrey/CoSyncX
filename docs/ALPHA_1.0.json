@@ -1,0 +1,582 @@
+{
+  "release": "1.0.0-alpha",
+  "baseline": "0.2.0-alpha",
+  "date": "2026-12-27",
+  "environment": {
+    "platform": "Windows",
+    "python": "3.13.4",
+    "node": "26.13.1",
+    "codex": "0.180.0-alpha.5.1",
+    "syncthing": "2.2.0",
+    "network": "localhost"
+  },
+  "suite": {
+    "discovered": 388,
+    "passed": 267,
+    "skipped": 121,
+    "selected_skips_passed_integration": 5,
+    "node_passed": 3,
+    "context_ms": [
+      79,
+      60,
+      57,
+      59,
+      56,
+      55,
+      57,
+      57,
+      55,
+      57,
+      55,
+      57
+    ],
+    "delivery_ms": 4131,
+    "import_ms": 1956,
+    "repeat_ms": 995
+  },
+  "paired": [
+    {
+      "build": "cosyncx-lab-0.2.0-alpha",
+      "median": {
+        "context_ms": 71.6,
+        "compare_s": 0.954,
+        "compare_MiB": 53.4,
+        "publish_s": 1.191,
+        "publish_MiB": 55.1
+      },
+      "samples": [
+        {
+          "context_ms": 134.3,
+          "compare_s": 1.094,
+          "compare_MiB": 53.2,
+          "publish_s": 1.528,
+          "publish_MiB": 54.9
+        },
+        {
+          "context_ms": 69.2,
+          "compare_s": 0.954,
+          "compare_MiB": 53.4,
+          "publish_s": 1.191,
+          "publish_MiB": 55.1
+        },
+        {
+          "context_ms": 71.6,
+          "compare_s": 0.861,
+          "compare_MiB": 53.4,
+          "publish_s": 1.133,
+          "publish_MiB": 55.2
+        }
+      ]
+    },
+    {
+      "build": "cosyncx-lab-1.0.0-alpha",
+      "median": {
+        "context_ms": 62.4,
+        "compare_s": 0.808,
+        "compare_MiB": 35,
+        "publish_s": 1.004,
+        "publish_MiB": 34.8
+      },
+      "samples": [
+        {
+          "context_ms": 74.5,
+          "compare_s": 0.83,
+          "compare_MiB": 35,
+          "publish_s": 1.101,
+          "publish_MiB": 34.4
+        },
+        {
+          "context_ms": 62.4,
+          "compare_s": 0.808,
+          "compare_MiB": 34.9,
+          "publish_s": 1.004,
+          "publish_MiB": 34.8
+        },
+        {
+          "context_ms": 50.1,
+          "compare_s": 0.804,
+          "compare_MiB": 35.1,
+          "publish_s": 0.996,
+          "publish_MiB": 34.9
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "case": "build",
+      "modules": 27
+    },
+    {
+      "case": "same_id_other_directory",
+      "original_intact": true,
+      "retry": [
+        "SCANNED",
+        "IDLE"
+      ],
+      "shared_updated": true
+    },
+    {
+      "backup": true,
+      "case": "message_content",
+      "endpoint": true,
+      "metadata": false
+    },
+    {
+      "case": "stale_status",
+      "rejected": true
+    },
+    {
+      "case": "tie_then_receive_only",
+      "excluded": false,
+      "longer_remote": true
+    },
+    {
+      "case": "worker_busy",
+      "caught_up": true,
+      "queued": true,
+      "result": "PermissionError",
+      "retry": "SCANNED"
+    },
+    {
+      "case": "broken_receiver_cache",
+      "result": "COMPLETE",
+      "status": "COMPLETE"
+    },
+    {
+      "case": "broken_receiver_header",
+      "result": "PENDING",
+      "status": "PENDING"
+    },
+    {
+      "case": "text_elements",
+      "result": "SCANNED",
+      "shared_updated": true
+    },
+    {
+      "case": "archive_after_send",
+      "previously_shared": true,
+      "result": "EXCLUDED",
+      "sent_archived_bytes": false
+    },
+    {
+      "case": "archive_during_recovery",
+      "matching_digest": true,
+      "queued": false,
+      "result": "EXCLUDED"
+    },
+    {
+      "case": "direction_switch",
+      "pending": true,
+      "result": "PENDING"
+    },
+    {
+      "case": "interrupted_rotation",
+      "latest": true,
+      "previous": false,
+      "result": "recovered"
+    },
+    {
+      "append": false,
+      "case": "interrupted",
+      "failed": "PENDING",
+      "local": 2,
+      "metadata_valid": true,
+      "preserved_backup": true,
+      "retries": [
+        "UNCHANGED",
+        "IDLE",
+        "IDLE"
+      ],
+      "shared": 2
+    },
+    {
+      "append": true,
+      "case": "interrupted",
+      "failed": "PENDING",
+      "local": 3,
+      "metadata_valid": true,
+      "preserved_backup": true,
+      "retries": [
+        "SCANNED",
+        "IDLE",
+        "IDLE"
+      ],
+      "shared": 3
+    },
+    {
+      "backed_up": true,
+      "case": "tie",
+      "held": "PENDING",
+      "longer_selected": true,
+      "resumed": "SCANNED"
+    },
+    {
+      "case": "missing_rollout",
+      "original_exists": true,
+      "reason": "MISSING_HISTORY",
+      "restored": false,
+      "retries": [
+        "PENDING",
+        "PENDING"
+      ]
+    },
+    {
+      "case": "bad_header",
+      "good_chat_published": true,
+      "queued": false,
+      "result": "PENDING"
+    },
+    {
+      "case": "bad_cache",
+      "good_chat_published": true,
+      "result": "SCANNED"
+    },
+    {
+      "batch": 1,
+      "case": "queue",
+      "catalogs": 2,
+      "count": 2,
+      "elapsed_ms": 63,
+      "pending": 0,
+      "published": 2,
+      "reads": 30,
+      "scans": 1
+    },
+    {
+      "batch": 2,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 2,
+      "elapsed_ms": 21,
+      "pending": 0,
+      "published": 2,
+      "reads": 0,
+      "scans": 0
+    },
+    {
+      "batch": 3,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 2,
+      "elapsed_ms": 15,
+      "pending": 0,
+      "published": 2,
+      "reads": 0,
+      "scans": 0
+    },
+    {
+      "batch": 1,
+      "case": "queue",
+      "catalogs": 2,
+      "count": 12,
+      "elapsed_ms": 336,
+      "pending": 0,
+      "published": 12,
+      "reads": 130,
+      "scans": 1
+    },
+    {
+      "batch": 2,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 12,
+      "elapsed_ms": 67,
+      "pending": 0,
+      "published": 12,
+      "reads": 0,
+      "scans": 0
+    },
+    {
+      "batch": 3,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 12,
+      "elapsed_ms": 20,
+      "pending": 0,
+      "published": 12,
+      "reads": 0,
+      "scans": 0
+    },
+    {
+      "batch": 1,
+      "case": "queue",
+      "catalogs": 2,
+      "count": 36,
+      "elapsed_ms": 1002,
+      "pending": 0,
+      "published": 36,
+      "reads": 370,
+      "scans": 2
+    },
+    {
+      "batch": 2,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 36,
+      "elapsed_ms": 156,
+      "pending": 0,
+      "published": 36,
+      "reads": 0,
+      "scans": 0
+    },
+    {
+      "batch": 3,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 36,
+      "elapsed_ms": 29,
+      "pending": 0,
+      "published": 36,
+      "reads": 0,
+      "scans": 0
+    },
+    {
+      "case": "no_password",
+      "result": "PENDING",
+      "writes": 0
+    },
+    {
+      "case": "config_in_project",
+      "config_xml_rule": false,
+      "contains_virtualenv": true,
+      "env_rule": true,
+      "git_rule": true,
+      "result": "ValueError",
+      "sdk_rule": true
+    },
+    {
+      "case": "send_workspace",
+      "checked": true,
+      "report": true,
+      "result": "SCANNED"
+    },
+    {
+      "case": "workspace_wait",
+      "chat_status": "PENDING",
+      "result": "WORKSPACE_PENDING",
+      "warning": "CoSyncX sync status pending. Check for newer work before editing."
+    },
+    {
+      "case": "receive_offline",
+      "reload": false,
+      "state": "PENDING"
+    },
+    {
+      "case": "backup",
+      "generations": 1,
+      "old_bytes": true,
+      "sqlite_integrity": "ok"
+    },
+    {
+      "case": "paths",
+      "directions": 6,
+      "rejected": 5
+    },
+    {
+      "added": [
+        ".cargo/package.json",
+        "requirements.txt"
+      ],
+      "case": "manifests",
+      "changed": [
+        "requirements.txt"
+      ],
+      "removed": [
+        "requirements.txt"
+      ],
+      "reported": [
+        ".dart_tool",
+        ".flutter-sdk",
+        ".venv",
+        "node_modules"
+      ]
+    }
+  ],
+  "hub": [
+    {
+      "case": "build",
+      "modules": 27
+    },
+    {
+      "case": "offline_hub",
+      "catch_up_ms": 2871,
+      "delivery_to_hub_ms": 1925,
+      "parent_child_and_title": true,
+      "receiver_mode": "receiveonly",
+      "sender_paused": true
+    }
+  ],
+  "changed_files": [
+    "README.md",
+    "cursor-extension/extension.js",
+    "cursor-extension/test-restore-status-integration.js",
+    "docs/ALPHA_1.0.json",
+    "docs/ALPHA_1.0.md",
+    "docs/CODEX_PLUGIN.md",
+    "src/cosync_cli.py",
+    "src/cosync_hook.py",
+    "src/cosync_hook_context.py",
+    "src/cosync_message_policy.py",
+    "src/cosync_restore_backup.py",
+    "src/cosync_restore_status.py",
+    "src/cosync_workspace.py",
+    "src/mock_paginated_import.py",
+    "src/nexus_sync.py",
+    "tests/test_alpha_release.py",
+    "tests/test_codex_plugin_hub.py",
+    "tests/test_restore_backup.py",
+    "tools/audit_lab.py",
+    "tools/audit_scenarios.py",
+    "tools/bench_release.py",
+    "tools/build_codex_plugin.py",
+    "tools/package_lab.py"
+  ],
+  "source_sha256": {
+    ".github/workflows/portable.yml": "dcb276f0582e67b947e2b70bd5bd9a5574b01d70093f339cba7969f62be5ebf7",
+    ".github/workflows/tests.yml": "278e0ac217036262eb5bd76f03ffb670f5d8fc5374023e7941299a0af225d860",
+    ".gitignore": "7cb4e5968b3fb95767c19cc9cb121c77b8b3dfb701950b7c5aa50bac3035ebce",
+    "LICENSE": "a575b0f76a3fe85b175926a7f727a54528dba0d05ad47630d9ea6f1b8644aa76",
+    "README.md": "e12e0ee75c84ddd161ab0817e9db78ece3b5716ad5c5bed38491aa4a88cf27c3",
+    "cursor-extension/extension.js": "085d36dec5896721ac865736eccbe7bf4f6ebbc2c6a0d5e4eb9cd46eb2fa1fcc",
+    "cursor-extension/integration-test.js": "99f1ca665ad0c625951a9270312dbc454071dcd91ccb57a8bc4b8ee917bc648b",
+    "cursor-extension/package.json": "2b699249bf053090bed7894b4d519ea98a062af213a24043676ea6631517636e",
+    "cursor-extension/restore-status.js": "b72b48afc1f27c708a91d376ec53e25507e839c1bbe6deaa4583b120c644d1b7",
+    "cursor-extension/test-extension.js": "a020bfc565712fa887aa2e19cb095bfbc56fe7f4947b82a00df6f6d04e33a5c9",
+    "cursor-extension/test-restore-reload.js": "d7c691a89e20fd2e878987b877ecf3e6f63d5a46887c9607566a35411c6b8f37",
+    "cursor-extension/test-restore-status-integration.js": "5b470ab385870c10a5b46bb71485c6c4ae15f7bc77bba3f4169ac4d3c65643ef",
+    "cursor-extension/test-restore-status.js": "24068843e168190c181c02996f9bb4b3b4bada47d9c5b3aad2563f5cec82958f",
+    "cursor-extension/test-summary-integration.js": "a512cc5422df6e65b09788bf2f0999ee0a57f955f478b0c5aef6d20199ee4084",
+    "docs/ALPHA_1.0.md": "f42bedb84e8b1a08d745048633c9c965944df450f39676ee6c24bd8b5bb06bec",
+    "docs/AUDIT.md": "8ff9c7959a65441f9e3f4e4c5a4e3847be0ec89cefff628c7ff62f85fdbc7811",
+    "docs/AUDIT_1_5.json": "553cf96c334f3026531942598866e9f0d0cfab8537c095f2433a0c0c1bc7eda2",
+    "docs/AUDIT_1_5.md": "e439a878a4e1fd129fee5fe5948d3adfcaaa760b994bb488b496a71f412cd9e7",
+    "docs/CODEX_PLUGIN.md": "5a6ecdd2627bc5c6a03d8e6ae87cab7664eb7a59db7e2a93dd9bf58e1060329c",
+    "docs/ENGINE.md": "8e8430a2c6f8ece0df99d569a27079b411aa6434697c9c0d22a160afe846965b",
+    "docs/REAUDIT_0.2.0.json": "6096aeca2d700e61f9e6e39bfa99bdd2e89f2ebabc8fe13b78ef0d650e75fd15",
+    "docs/REAUDIT_0.2.0.md": "585ae173047c281f808ef053caeb38911336fc5e39b686e911347eccd4f8e3a4",
+    "docs/WINDOWS.md": "be919afca0f53d9a4786f462cd5e6541205409137a32d368d42b60c00fb99ebd",
+    "macos/CoSyncXStatus.swift": "936453df06950750f01e77a11fb2cdf121c2d80e1dad843750bd2e1e0819fcc9",
+    "pyproject.toml": "298d44703d1761cec35958144b51c4f3037604771e5fdda0cab3bc76d594d8c4",
+    "requirements.txt": "8c060209fa07e0ace695871f147484a57ab0bf3a0838521178aa9351804d34b1",
+    "src/cosync_archive_plan.py": "5a42ee2468ef48af633313cd2d4431e12646ed0d4587b50152ebfee89a4c2bbf",
+    "src/cosync_auto_gate.py": "513b31b1817644e39c31810c644d378ae6a0ae3a632b8d5617fcd43f72176e35",
+    "src/cosync_batch.py": "e2ec09dcf7f3cdccb2ca4d221a81d40a0988f9977a476e7f605a2eabbcdb7e83",
+    "src/cosync_cli.py": "9657f556d62aa9571f672af1ab7eab88ad64b1c80e87712ee65d95d9a2f4be30",
+    "src/cosync_direct_restore.py": "b993d2c7db2a7b629770cffb03363470352c09ed4d488823f9dfae7e66ac3c91",
+    "src/cosync_engine.py": "4e92b435ae3bf006eae1757f6af00763710753f1b5650451b98c6361df012bcb",
+    "src/cosync_extensions.py": "0bf6bfde8c70313bde6910ce6a14254ccdfc78f241add38c7e4f3724c1953f0d",
+    "src/cosync_graph_snapshot.py": "5c74526c54757b42bd839d9f38814e2864fe435b87d0911c15549dff108f3e93",
+    "src/cosync_handoff.py": "ec50c1575e91b6bf2f43e1200a995a0f8c7415842874dfc492139c81d169b044",
+    "src/cosync_hook.py": "f5adfcc91f013a851026ffd7f8e9124cc0d78cadf27c23021e01dc4008968d04",
+    "src/cosync_hook_context.py": "1e93456fe4cf5a9c0310c8856b84b772380002a2b52a30286c0a93973627f339",
+    "src/cosync_lineage.py": "31306edbb2adeca1a3177c821c6d661fdcaf3a882767107cd7dbd0736c41348c",
+    "src/cosync_message_policy.py": "b7c1b0692ae635a91adca1bc97e9c98ed5cca9c63d7d5691d0c7ab1d18911084",
+    "src/cosync_orphan_restore.py": "5931f3eba8af711be112615dc35a16e7e150a42ab9f93cd7fc95b52fc16129c0",
+    "src/cosync_proxy.py": "053b61c95bc645c8e6784986275c504be6a694c659e9650277431c4d25e021ab",
+    "src/cosync_publish_batch.py": "908a59dd63ba9f1d264fb9e8a550dbc59c8b2bde897d335cce13fbae475cd935",
+    "src/cosync_publish_chat.py": "4f584f2d17c9a239a3c5c78026e169f7b5d2885e2ea36e6b234d390265ce2885",
+    "src/cosync_publish_multipage.py": "bb0a75bdbbb4649f6d4b75a95362cd0eb5222d69b00237d0b7f347201f96a623",
+    "src/cosync_publish_title.py": "238fe008c6c1be389feb76fe52e2e7dfaf3fe3fa3e57b2effee0b024fbc89e2e",
+    "src/cosync_quiescence.py": "949c7963858024417eff8a25450c650a1ad4969fed0c288476d4a00ae4e32f5e",
+    "src/cosync_receive_plan.py": "432dd06991d9356f8ce36bd3b0d7bb4067817e1e671991996da658e5f28ece7d",
+    "src/cosync_restore_backup.py": "bdc36604bbdad98c020145c8f403ea15a1adb5cc97d5443cd095d9ff7ca066a2",
+    "src/cosync_restore_status.py": "39e3d2146556d6aed3929099e14ef662d1e4af8df6296f8ea5da6f2a696ca907",
+    "src/cosync_restore_supervisor.py": "2027c531ad0b33519d4b26007300bf8f728223b36c278474309ff90389796044",
+    "src/cosync_sqlite_scope.py": "0c6d378347226ad11a1ebae5947cd6fe2e18e78f325482b046c900c979b44e66",
+    "src/cosync_syncthing_watch.py": "cdad452bf7d8ab9ed44e3759f308000dc84a98195cc857ed4947093197b2afb8",
+    "src/cosync_title_snapshot.py": "80fc08fd6651a00524a39f76c1647f7216c969c687e79737f929c94a05554006",
+    "src/cosync_transfer_status.py": "2859a73c814034ef9a5d3ff72e605cb71326f1121b0e3f4c4a40f0ceecc83bf8",
+    "src/cosync_vendor.py": "a59efd7fc28fee2584f432c00c52ee65925a64963a89e087402823f9a896953a",
+    "src/cosync_winlocks.py": "a7b3fb5ebac4a8119c0c127120966aff6834624d95b2c81a67ce75e9bf2f661b",
+    "src/cosync_workspace.py": "ecddecb59d0ce488cbdde00558294139d81ce4de2853723e0df28824f98248bc",
+    "src/cosyncx.py": "81d9f569861dff6d437fccdc9539894cda4b9b1860b91c0ef5698ce15382f66d",
+    "src/cosyncx_gui/LICENSE": "9221c2f936159b8446d329249fb4c0f25be510f447383a0f13336ac7985668a3",
+    "src/cosyncx_gui/UPSTREAM.md": "5600954ad80614852321bc02185f846ffceb239996c92405e02d791493879176",
+    "src/cosyncx_gui/__init__.py": "a817c8699da0a73eb653a155455d989266653ea5e0542e4c52322e5aa2e67181",
+    "src/cosyncx_gui/default/assets/css/cosyncx.css": "ef7fbfdab05d3f4f0596cbfef05d459922edadad5322a657180603127f98ed44",
+    "src/cosyncx_gui/default/assets/lang/lang-en.json": "83d3d347662a2d3fbca3faf4ce66726560b655116f7fe965fe0043b554f64670",
+    "src/cosyncx_gui/default/assets/lang/lang-ru.json": "b7f0bb23d5675891c9bfe5659c39c2fd12ad0bcef6db772fb2b045d5391cdd95",
+    "src/cosyncx_gui/default/index.html": "12603870d979627bc6f589615b65834bbd053ace9b9f5c5c07a4ee63fe0c8935",
+    "src/mock_archive_backup.py": "80f9d08a8f3ff54311db5f6ab3530de035b583de9b3353a22247ab4c1e21d329",
+    "src/mock_archive_restore.py": "ab9b8b943f846a040e8f84402e4d9f57e7016fff6ac3b406ca025de77642644c",
+    "src/mock_chat_preview.py": "fdcedecaaaca33f6bef85f6b2a8c6a6d29047c2088ae00217ffd6406989e8d8e",
+    "src/mock_chat_sync.py": "c1e60904196bca010be555aa00d02899c17f9661fede7919ccfd95089c920a6f",
+    "src/mock_child_batch.py": "4f775e956f0b83514500e3119df75662e40369352b0860257a96dacde8823942",
+    "src/mock_direct_receiver.py": "287a47ee3ee724fa725cdcfecd224bde6ac9ab0528b7a6b59c58faccbae751f2",
+    "src/mock_direct_supervisor.py": "05b685180c4da47b49cd1c32aa5170d1c23ed71d7ec4dcf3ec8a2ddb5a750370",
+    "src/mock_graph_restore.py": "0f81cd6c0d0b89036e35cfa74dbfe0233068655fd07e13e00562aadcfeedeb42",
+    "src/mock_group_restore.py": "4a316a11dd078e2b73a2698291268d5d33466b99d326e63e5c7f5bd4e5bd6f2a",
+    "src/mock_journal.py": "789c439c2c82a7ceced0c5cbd66c6a4343cc4fa0052eb597f75a7d0a01fb9005",
+    "src/mock_loopback_proxy.py": "14a936219b54c8c83405c394441acda05d307703f78cf0b6b641c0244554f378",
+    "src/mock_multigroup_restore.py": "c904f148bfa1fb3ad4513f752c4172df1b608405a1b95062cc93da47af747f55",
+    "src/mock_paginated_import.py": "b6d0b92ef831dae0d152507b4b30fbcbf49b47a501c76ae61c60074aafccd76f",
+    "src/mock_syncthing_status.py": "4f9f3bac11ce3e57776476d7b38c02ae9b7aae4fb0258d43213185d74c95f181",
+    "src/nexus_sync.py": "c50ac9cb6d658c52bfe3a14e9fc614a172627ba4171e48a11621dad376ea46c5",
+    "tests/test_alpha_release.py": "7d16b8c94635f02efb0791ac976b30cb69104d0a371542055bb8fcb610bfd1f5",
+    "tests/test_audit_regressions.py": "a8b6991682344a2cfb0680bb3b042b973d89ec61d0907bc58cd9057cec4afef7",
+    "tests/test_codex_concurrent_import.py": "1a0d3fca8222ccb35c26f60fe2594f22fe3c09a44bccb9b8156a8b2074f57076",
+    "tests/test_codex_contract.py": "beeea9b40e5088a0e33353d16f88e2b6dfd14e885964c33462fd2da0fdea4a31",
+    "tests/test_codex_plugin.py": "801dd285a638ac2d870168130d4229bd86e62b5c33044dbf25039acd6f4c9784",
+    "tests/test_codex_plugin_hub.py": "a58c86e9d0ef092df7b92e3fe9e1d2a4c1f50b9b46cf37eb0d00d4d8fb49b557",
+    "tests/test_cosync_archive_plan.py": "049aa214f7134b8d6e5f20184b30bd6427a2e321ac3dbf2fe71736d7290e5458",
+    "tests/test_cosync_auto_gate.py": "1671d5423aff129b93313efa3d080b1cc129f8f75b2e37fb48e13dcdb1504b3c",
+    "tests/test_cosync_direct_message_policy.py": "b9a38f2985854938cbb048c5bb6044239a6a0eee0451cdfbd96590ee1f9309e6",
+    "tests/test_cosync_direct_restore.py": "0bd0645a31a68e1d8b71a9a624d27f0783066b0d09a4998521d7356033d1d4f0",
+    "tests/test_cosync_engine.py": "c70020bf5c4ee95db59c533ab4063b70aafaf0a967fff0292290678eb85f6053",
+    "tests/test_cosync_engine_integration.py": "73c96c2a5304f0e74bcf0c3b39ef358bd1db4c6a63560009ecd456ee15ddc380",
+    "tests/test_cosync_extensions.py": "9c08ef4156fe339865a8147bba52abc7dfa60055a94e66a0ba61ee10b8a027bc",
+    "tests/test_cosync_graph_snapshot.py": "e23156f36139f867da7937e1c86b1b93a9cc3cfcf5f04bcca6c178430781c597",
+    "tests/test_cosync_gui.py": "26b1e00ba3795649cca82bfd0dead3c69be5d2e519a1d8f047ec1f16b1542410",
+    "tests/test_cosync_lineage.py": "bbd4783f122e42a02bda1561ab0232cca0fee30ee0a7cc2ba970be36bde7f138",
+    "tests/test_cosync_message_policy.py": "d6bd7f8d4d34ef121806c777223cd93911f6b70560fd6f59fa6fb37aef5f35b1",
+    "tests/test_cosync_orphan_restore.py": "195cc055d855a2fcd9d205c575374adcabcbc996099057e3b47d079dc0847c42",
+    "tests/test_cosync_proxy.py": "7b62eee8aa25bf01635e31525241aed8476476bdd79319285488c6fc4763abd5",
+    "tests/test_cosync_publish_batch.py": "9436c20b8a10ebb5d49741ae603f7ad1aa0346e13448f5ac63d75ba721f311c1",
+    "tests/test_cosync_publish_chat.py": "3c80cf1da91193acd61f8e9dc8fa115e513d5a8d4cc1d88d20144f18bdea07aa",
+    "tests/test_cosync_publish_multipage.py": "d4dcc39b217f153213defb82b429411e7f9eb8312ca65d8e02b52b5a61fe7b37",
+    "tests/test_cosync_publish_title.py": "7c0b7d6444a404b5799290e8a4846ec3bbf9737a0a4819781d0bea4291833bac",
+    "tests/test_cosync_quiescence.py": "d9001d02011ff98dc41c0db4c0c0c13ba27ba18bf1c8eb6d1aef8ea824405612",
+    "tests/test_cosync_receive_plan.py": "b259239e9b4cce4d073f30a2dfaf307df19f373c1b17c468d2e0b4bcd0624902",
+    "tests/test_cosync_restore_status.py": "86c853998ad17fbac6355c3f1443796f1091f6390acac6f28b52c4452ef79646",
+    "tests/test_cosync_restore_supervisor.py": "915fa7999fb23344cef7ec8ac88b6e2d2e72470144e8ea6f33ccba0cd722b017",
+    "tests/test_cosync_sqlite_scope.py": "7678d2cea88e5f4b2d5d7a41520e83c8a525841fe00ddc1c5cad8805db2bb932",
+    "tests/test_cosync_syncthing_watch.py": "37bb796988d9897b2ab88349957024f6a2b8b23bd359e761911f526706689931",
+    "tests/test_cosync_title_snapshot.py": "1fa9ae548857b399cdf5b25a0909df0e05e23c4cc4e915849521b51e6ec8ded1",
+    "tests/test_cosync_transfer_status.py": "681993ba65890417eeb454cb4d67cd3a649bb8a1fa6fcd3fdde222affd2d58a0",
+    "tests/test_cosync_vendor.py": "ff9db90f852151f9ddcadf81106e2e58a83b1b3aecc21bf3a9cad719094f6bb6",
+    "tests/test_direct_queue_codex.py": "1eee1826e19a064b1b25b4b6031005da82698753563aaba173955a3fd0202603",
+    "tests/test_mock_archived_restore_contract.py": "e0afb7e24b42046c63b3b46f815895fa399d207eff4b6c16d5d0fa029a3edd32",
+    "tests/test_mock_chat_preview.py": "645c3aaf540699e1804feaa65aee8cea9f87ddbd7eb56c9893bff5eeecf1dfd0",
+    "tests/test_mock_chat_sync.py": "6da8afdbf1bb1f79bb10a63686d6facbca8321860cf0bafcea6b1763a4350d97",
+    "tests/test_mock_child_batch.py": "d33b2248cd65322488c7eda0472e0780b1c98ddd36d44ea1f4304cd6e207cc69",
+    "tests/test_mock_direct_receiver.py": "8f8a7ddcf506c6f936ba9646a6315d6466b41625558707f8683955ea33208940",
+    "tests/test_mock_direct_supervisor.py": "8d9bd7846bff775be61d96bd775390debc05ca8db4b6748a068ed65d8bebcf2c",
+    "tests/test_mock_direct_syncthing_integration.py": "65759682731f27ffe4120f4623f8de12cc0aa2d37445b39c1d4dee6135cbe993",
+    "tests/test_mock_graph_restore.py": "21e257233e1af8b9bd594c70675982c29808ad76b1acc9208dc9dff2fdab39d5",
+    "tests/test_mock_graph_restore_contract.py": "a442ee52aaefa4add4b41c755dbfd3746c05df5c8e1770e038bf6a50c6270e43",
+    "tests/test_mock_group_restore.py": "b89fcd1036dbbc767b7351df4b637dd68eefe14cee961d41f2c9eb79ef6946b6",
+    "tests/test_mock_journal.py": "30fde3c3b47a29b215f2dccece9f6f359335d18157898a8cbe25e4be6094c0ab",
+    "tests/test_mock_loopback_proxy.py": "70d6b049cd6973fb299b97cbe02f0c7924b91e38bcac06c3322056f3a7eea66a",
+    "tests/test_mock_multigroup_restore.py": "04f0336a1cc667ac61c0f8442b828acdd4eddd42547110fcd2273b3514c593b3",
+    "tests/test_mock_paginated_import.py": "d3aba8ff8b0eca2384fdd9fc7e737e3226145e19138bc04327bac5c027721fd0",
+    "tests/test_mock_syncthing_status.py": "b785e37f854ed9d1fd19b080b487e4f5f673e5a0e0e9a5b3b15d9c1614729ead",
+    "tests/test_nexus_sync.py": "1a6ef82efc122b605f87f38f07b0e19fddc47ac0dd5960a69da41836d924afab",
+    "tests/test_openssl_interop.py": "731576ddecd13f2ab0306ea996a896920f4cbd0d9bfa02abcf58cca7d3818772",
+    "tests/test_plugin_fast_path.py": "9b8b58cd4816921638b7cab8450fb0617b984b6675f2bcd9286f7613cce2b445",
+    "tests/test_plugin_handoff.py": "e6e9c2740c2b43050eace327b8e3fa6c54eedd4e3771d0f3570246dd0b17e55d",
+    "tests/test_public_scope.py": "0b42cfb3dac912e178bb2c3800e43a176fab4975dcac6205e48f62466b24eb24",
+    "tests/test_publish_discovery_codex.py": "d01ef583dbcb2f10368961d25d942c36f38b95386daa4f7602cee05796ed8def",
+    "tests/test_restore_backup.py": "5bbdda951972ecc5432f1759d4df29fcafacdfa196c097b553eb5b3e81be4672",
+    "tests/test_title_untrusted_relay.py": "9f1e642e3ee9d3ca44d7a8795bc939906f69d1a02f5ef53828c1904195bfe08a",
+    "tests/test_writer_queue.py": "6e9680bf8313b4d95732e09c693c54605f40325f5da0866959ae3c47b83e5eb6",
+    "tools/audit_lab.py": "dbae3e9ccb3f22a013802d1e5cc2233d02036c6b621c45108193213e2b1e4f40",
+    "tools/audit_scenarios.py": "59cf5a4f884ffe56f8d1c777ed55a00564a47af10e3fee72e643a3baa0ca7365",
+    "tools/bench_plugin.py": "325696e743d3e51d97e83b0f3caa16690bd9552add0e47295c0823677ac24fe8",
+    "tools/bench_release.py": "24ee97b1ffb4ded6f371164247079ff0ea34cdb639eff4b315dd1a8d61ed3dd2",
+    "tools/build_codex_plugin.py": "be69b83fdb63afb4688fb9f3e95a4f7e9e60422bfe6e4144970ff90e8fdd6248",
+    "tools/build_portable.py": "3bbf37aecffa9f32af22cafe38c7836c7d9363bd8a330f597bf8c8afd4296d10",
+    "tools/package_lab.py": "cc86e4cf0b86f22b701b953d1364246ce33d202ede8426fc8b79cbb0a3840c9f",
+    "tools/smoke_portable.py": "24575788906e580a8afa59699cf5d53998c26afc855b97dcb8cc86d9a9ce6d1b"
+  }
+}

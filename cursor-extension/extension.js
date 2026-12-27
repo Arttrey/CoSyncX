@@ -12,14 +12,19 @@ function makeRestoreReloader(vscode, workspaceState) {
                 || event.changed_chats < 1 || typeof event.id !== 'string'
                 || !/^[0-9a-f]{32}$/.test(event.id)) return false;
         const key = 'cosyncx.lastRestoredEvent';
-        if (workspaceState.get(key) === event.id) return false;
+        const historyKey = 'cosyncx.recentRestoredEvents';
+        const raw = workspaceState.get(historyKey);
+        const recent = Array.isArray(raw) ? raw : [];
+        if (workspaceState.get(key) === event.id || recent.includes(event.id)) return false;
         pending = true;
         const previous = workspaceState.get(key);
         try {
+            await workspaceState.update(historyKey, [...recent, event.id].slice(-128));
             await workspaceState.update(key, event.id);
             await vscode.commands.executeCommand('workbench.action.reloadWindow');
             return true;
         } catch (error) {
+            try { await workspaceState.update(historyKey, recent); } catch (_) { /* storage unavailable */ }
             try { await workspaceState.update(key, previous); } catch (_) { /* retry on next start */ }
             throw error;
         } finally {
@@ -32,8 +37,8 @@ function activate(context) {
     const maybeReload = makeRestoreReloader(vscode, context.workspaceState);
     const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 30);
     item.command = 'nexusSync.refresh';
-    item.text = '$(sync) Nexus: настройка';
-    item.tooltip = 'Укажите настройки Nexus Sync на этом устройстве.';
+    item.text = '$(sync) CoSyncX: setup required';
+    item.tooltip = 'Set the local CoSyncX restore status file or complete the connection settings.';
     item.show();
     let generation = 0;
     let running = false;
@@ -48,6 +53,8 @@ function activate(context) {
                 return;
             }
             const labels = {
+                SCANNED: ['$(check) CoSyncX: local scan complete',
+                    'Local publication checked. Delivery to other devices is unconfirmed.'],
                 TRANSFERRING: ['$(sync~spin) CoSyncX: syncing chats',
                     'Chat files are being transferred. Some chats may be out of date; you can keep working.'],
                 CHECKING: ['$(sync~spin) CoSyncX: checking chats',
@@ -62,6 +69,38 @@ function activate(context) {
                 ERROR: ['$(warning) CoSyncX: error', 'CoSyncX could not check or restore chats.']
             };
             [item.text, item.tooltip] = labels[status.state];
+            if (['PENDING', 'ERROR'].includes(status.state) && status.issue_counts) {
+                const reasons = {
+                    MISSING_HISTORY: 'missing history', MISSING_PARENT: 'missing parent chat',
+                    DIVERGENT_TIE: 'equal message counts', INVALID_HEADER: 'invalid chat header',
+                    AMBIGUOUS_HISTORY: 'multiple histories', PAIR_CHANGED: 'files changed',
+                    UNSUPPORTED_FORMAT: 'unsupported format', WAITING_TRANSPORT: 'waiting for transfer',
+                    INVALID_MARKER: 'invalid queue entry', SCAN_RETRY: 'rescan pending',
+                    INCOMPLETE_MESSAGE: 'waiting for a complete message',
+                    INCOMPLETE_PAIR: 'incomplete transfer', RETRY: 'retry pending', OTHER: 'check diagnostics'
+                };
+                const details = [];
+                for (const [code, label] of Object.entries(reasons)) {
+                    const count = status.issue_counts[code];
+                    if (Number.isSafeInteger(count) && count > 0) details.push(label + ' (' + count + ')');
+                }
+                if (details.length) {
+                    item.text += ' - ' + details[0];
+                    item.tooltip += ' ' + details.join(', ') + '.';
+                }
+            }
+            if (status.state === 'TRANSFERRING' && Number.isSafeInteger(status.remaining_files)
+                    && status.remaining_files > 0) {
+                item.text += ' - files left: ' + status.remaining_files;
+            }
+            if (Number.isSafeInteger(status.queued_chats) && status.queued_chats > 0) {
+                item.text += ' - queued: ' + status.queued_chats;
+                item.tooltip += ' Chats waiting for a retry: ' + status.queued_chats + '. You can keep working.';
+            }
+            if (status.workspace_pending === true) {
+                item.text += ' · project pending';
+                item.tooltip += ' Project files may still be transferring.';
+            }
             if (status.missing_path_chats) {
                 if (status.state === 'COMPLETE') item.text = '$(warning) CoSyncX: check paths';
                 item.tooltip += ` ${status.missing_path_chats} chats reference paths unavailable on this device. Report: ${status.missing_path_report}`;
@@ -97,21 +136,21 @@ function activate(context) {
             return;
         }
         if (!python || !script || (!configFile && (!shared || !machine))) {
-            item.text = '$(sync) Nexus: настройка';
-            item.tooltip = 'Укажите путь к программе, папку обмена и ID устройства в настройках Cursor.';
+            item.text = '$(sync) CoSyncX: setup required';
+            item.tooltip = 'Set the local CoSyncX restore status file or complete the connection settings.';
             return;
         }
         if (mockChatProfile && !configFile) {
-            item.text = '$(warning) Nexus: настройка теста';
-            item.tooltip = 'Для проверки мокового приёмника укажите конфигурацию Nexus Sync.';
+            item.text = '$(sync) CoSyncX: setup required';
+            item.tooltip = 'Set the local CoSyncX restore status file or complete the connection settings.';
             return;
         }
         const mockSyncthingSettings = [mockSyncthingConfig, mockSyncthingFolder, mockSyncthingId, mockSyncthingPort];
         const mockSyncthingEnabled = mockSyncthingSettings.some(Boolean);
         if (mockSyncthingEnabled && (!configFile || !mockSyncthingSettings.every(Boolean)
                 || !Number.isInteger(mockSyncthingPort) || mockSyncthingPort < 1 || mockSyncthingPort > 65535)) {
-            item.text = '$(warning) Nexus: настройка теста';
-            item.tooltip = 'Укажите все параметры тестового Syncthing и конфигурацию Nexus Sync.';
+            item.text = '$(sync) CoSyncX: setup required';
+            item.tooltip = 'Set the local CoSyncX restore status file or complete the connection settings.';
             return;
         }
         running = true;

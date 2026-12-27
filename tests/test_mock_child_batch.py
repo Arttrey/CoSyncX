@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -32,12 +33,12 @@ class ChildBatchTests(unittest.TestCase):
                     {'timestamp': meta['timestamp'], 'type': 'session_meta', 'payload': meta, 'ordinal': 0}) + '\n')
             history(profile, parent, str(project))
             history(source, child, '/foreign/missing', parent)
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?, 0)', (parent,))
                 db.execute('INSERT INTO threads VALUES (?, 0)', (child,))
             def index(_profile, _shared, _key, identity, _executable, *, on_verified):
-                with sqlite3.connect(profile / 'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                     db.execute('INSERT OR IGNORE INTO threads VALUES (?, 0)', (identity,))
                 on_verified()
             reports = {}
@@ -86,14 +87,14 @@ class ChildBatchTests(unittest.TestCase):
             with remote_existing.open('a') as stream:
                 stream.write(json.dumps({'timestamp': '2026-01-01T00:00:01.000Z', 'type': 'event_msg',
                                          'ordinal': 1, 'payload': {'type': 'agent_message', 'message': 'new'}}) + '\n')
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?, 0)', (parent,))
                 db.execute('INSERT INTO threads VALUES (?, 0)', (second_parent,))
                 db.execute('INSERT INTO threads VALUES (?, 0)', (existing,))
             def interrupt(*args, on_verified, **kwargs):
                 identity = args[3]
-                with sqlite3.connect(profile / 'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                     db.execute('INSERT OR IGNORE INTO threads VALUES (?, 0)', (identity,))
                 on_verified()
                 if identity == child:
@@ -111,7 +112,7 @@ class ChildBatchTests(unittest.TestCase):
                                   parents={existing: parent, child: second_parent})
             self.assertNotIn(child, ns._chat_catalog(profile, include_unsupported=True))
             self.assertEqual(existing_path.read_bytes(), old_bytes)
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 self.assertEqual({row[0] for row in db.execute('SELECT id FROM threads')}, {parent, second_parent, existing})
             self.assertFalse((backups / 'mock-child-pending.json').exists())
 

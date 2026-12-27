@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 import tempfile
@@ -22,8 +23,9 @@ class PublishTitleTests(unittest.TestCase):
             write('PUBLISHED', now - 100000)
             self.assertIsNone(history_authority(path))
             write('PUBLISHED', now)
-            path.chmod(0o644)
-            self.assertIsNone(history_authority(path))
+            if os.name != 'nt':
+                path.chmod(0o644)
+                self.assertIsNone(history_authority(path))
 
     def test_merges_one_title_and_defers_conflicts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -56,7 +58,7 @@ class PublishTitleTests(unittest.TestCase):
             self.assertIn('newer local', dst.read_text())
 
     def test_title_coordination_lock_prevents_parallel_writes(self):
-        import fcntl
+        from cosync_publish_title import _title_lock
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             source, dest, state = (root / x for x in ('source', 'dest', 'state'))
@@ -66,9 +68,8 @@ class PublishTitleTests(unittest.TestCase):
             src.write_text(json.dumps({'id': identity, 'thread_name': 'local'}) + '\n')
             dst.write_text(json.dumps({'id': identity, 'thread_name': 'remote'}) + '\n')
             lock = root / 'titles.lock'
-            with lock.open('w') as stream:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                with self.assertRaises(BlockingIOError):
+            with _title_lock(lock):
+                with self.assertRaises(PermissionError if os.name == 'nt' else BlockingIOError):
                     publish_title(src, dst, state, identity, replace_initial=True, lock_file=lock)
             self.assertEqual(publish_title(src, dst, state, identity, replace_initial=True, lock_file=lock), 'PUBLISHED')
 

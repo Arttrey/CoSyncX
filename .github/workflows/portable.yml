@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +19,9 @@ jobs:
       - run: python -c "from pathlib import Path; Path('dist').mkdir()"
       - run: python tools/build_portable.py --output dist/cosyncx
       - run: python -c "import os, pathlib, subprocess; p = pathlib.Path('dist/cosyncx') / ('cosyncx.exe' if os.name == 'nt' else 'cosyncx'); subprocess.run(['python', 'tools/smoke_portable.py', str(p.resolve())], check=True)"
+      - run: python tools/bundle_portable.py
       - uses: actions/upload-artifact@v4
         with:
           name: cosyncx-${{ matrix.os }}
-          path: dist/cosyncx/
+          path: dist/CoSyncX-*
+          if-no-files-found: error

@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 import tempfile
@@ -26,6 +27,19 @@ class ExtensionBundleTests(unittest.TestCase):
         (self.codex / 'hooks/check.sh').chmod(0o700)
         (self.codex / 'hooks/platform-tool').write_bytes(b'\x7fELFsynthetic')
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows staging')
+    def test_retry_only_transient_windows_rename(self):
+        from unittest.mock import patch
+        busy = PermissionError()
+        busy.winerror = 5
+        with patch.object(os, 'rename', side_effect=[busy,None]) as move:
+            ns._move_staged(self.codex, self.root/'new')
+            self.assertEqual(move.call_count,2)
+        with patch.object(os, 'rename', side_effect=busy) as move:
+            with self.assertRaises(PermissionError):
+                ns._move_staged(self.codex, self.exchange)
+            self.assertEqual(move.call_count,1)
+
     def test_encrypted_bundle_excludes_system_cache_and_auth(self):
         bundle = self.exchange / 'bundle'
         count = ext.export_bundle(self.codex, bundle, self.key)
@@ -43,7 +57,8 @@ class ExtensionBundleTests(unittest.TestCase):
         inventory = json.loads((output / 'cached-plugin-inventory.json').read_text())
         self.assertTrue(inventory['installed_not_verified'])
         self.assertEqual(inventory['cached_plugins'], [{'registry': 'vendor', 'plugin': 'plugin', 'version': '1'}])
-        self.assertTrue((output / 'hooks/check.sh').stat().st_mode & 0o100)
+        if os.name != 'nt':
+            self.assertTrue((output / 'hooks/check.sh').stat().st_mode & 0o100)
 
     def test_wrong_key_and_tampering_do_not_extract(self):
         bundle = self.exchange / 'bundle'
@@ -55,7 +70,12 @@ class ExtensionBundleTests(unittest.TestCase):
         self.assertFalse(dest.exists())
 
     def test_rejects_symlinks_existing_targets_and_unsafe_names(self):
-        (self.codex / 'hooks/link').symlink_to(self.root)
+        try:
+            (self.codex / 'hooks/link').symlink_to(self.root)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink privilege unavailable')
+            raise
         with self.assertRaises(ns.SyncError): ext.export_bundle(self.codex, self.exchange / 'bundle', self.key)
         (self.codex / 'hooks/link').unlink()
         ext.export_bundle(self.codex, self.exchange / 'bundle', self.key)

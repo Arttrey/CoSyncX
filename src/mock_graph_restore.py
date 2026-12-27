@@ -3,6 +3,7 @@ import json
 import hashlib
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 
 import cosync_graph_snapshot as graph
 import cosync_restore_backup as backup
@@ -65,7 +66,7 @@ def _apply_graph(profile: Path, backup_root: Path, graph_file: Path, *, use_exis
     if database.is_symlink() or not database.is_file():
         raise ns.SyncError('Mock state database is unavailable')
     with mock._mock_thread_lock(profile, edges[0][0], ignore_busy=ignore_busy):
-        with sqlite3.connect(database, timeout=1) as db:
+        with closing(sqlite3.connect(database, timeout=1)) as db, db:
             db.execute('BEGIN IMMEDIATE')
             cols = {row[1] for row in db.execute('PRAGMA table_info(thread_spawn_edges)')}
             thread_cols = {row[1] for row in db.execute('PRAGMA table_info(threads)')}

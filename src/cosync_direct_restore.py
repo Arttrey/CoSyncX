@@ -36,9 +36,16 @@ import mock_paginated_import as indexer
 import nexus_sync as ns
 
 
+def _matches_path(value, path):
+    try:
+        return bool(value) and Path(value).samefile(path)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 class DirectReceiver:
     def __init__(self, *, source: Path, titles: Path, graph: Path, profile: Path, backup_root: Path,
-                 key: bytes, mappings: list[tuple[str, str]], codex: Path, folder_ids: tuple[str, str, str],
+                 key: bytes, mappings: list[tuple[str, str]], codex: Path, folder_ids: tuple[str, ...],
                  peer_id: str, quiet_seconds: float = 5, excluded_thread_ids=(), allow_active: bool = False,
                  prefer_more_messages: bool = False):
         paths = [Path(x).resolve(strict=True) for x in (source, titles, graph, profile, backup_root)]
@@ -62,7 +69,7 @@ class DirectReceiver:
                 or any(not graph_schema._uuid(identity) for identity in excluded_thread_ids)):
             raise ns.SyncError('Invalid excluded thread IDs')
         self.excluded_thread_ids = frozenset(excluded_thread_ids)
-        if type(allow_active) is not bool or (allow_active and sys.platform not in ('darwin', 'linux')):
+        if type(allow_active) is not bool or (allow_active and sys.platform not in ('darwin', 'linux', 'win32')):
             raise ns.SyncError('Concurrent restore is unavailable on this platform')
         self.allow_active = allow_active
         if type(prefer_more_messages) is not bool:
@@ -73,6 +80,7 @@ class DirectReceiver:
             raise ns.SyncError('Codex executable unavailable')
         self.gate = cosync_auto_gate.MultiFolderGate(folder_ids=folder_ids, peer_id=peer_id,
                                                      quiet_seconds=quiet_seconds)
+        self.before_commit = None
         self.verified = {}
         self._verified_sources = {}
         self._last_fingerprints = {}
@@ -144,7 +152,7 @@ class DirectReceiver:
             expected_title = names.get(identity) if kinds[identity] == 'chat' else None
             if (identity in skipped or not cached or len(current) != 1 or current[0]['folder'] != 'sessions'
                     or self.verified.get(identity) != cached[1] or evidence.get(identity) != cached[2]
-                    or cached[2][0][0] != str(current[0]['path']) or cached[2][0][2] != 0
+                    or not _matches_path(cached[2][0][0], current[0]['path']) or cached[2][0][2] != 0
                     or cached[1][1] != expected_title or (expected_title is not None and
                         local_names.get(identity) != expected_title)):
                 continue
@@ -335,7 +343,7 @@ class DirectReceiver:
                 entries, row = local.get(identity, []), rows.get(identity)
                 if (identity in busy or identity not in projected or len(entries) != 1
                         or entries[0]['folder'] != 'sessions' or not isinstance(item, dict)
-                        or not row or row[2] != 0 or row[0] != str(entries[0]['path'])
+                        or not row or row[2] != 0 or not _matches_path(row[0], entries[0]['path'])
                         or (item.get('title') is not None and titles.get(identity) != item['title'])):
                     continue
                 path = entries[0]['path']
@@ -486,8 +494,8 @@ class DirectReceiver:
                         saved = backup._resolve_file(latest, name)
                         if live.is_symlink() or not live.is_file() or ns._digest(saved) != entries[name]:
                             return False
-                        with sqlite3.connect(live.as_uri() + '?mode=ro', uri=True) as src:
-                            with sqlite3.connect(Path(tmp) / name) as dst:
+                        with closing(sqlite3.connect(live.as_uri() + '?mode=ro', uri=True)) as src, src:
+                            with closing(sqlite3.connect(Path(tmp) / name)) as dst, dst:
                                 src.backup(dst)
                         if ns._digest(Path(tmp) / name) != entries[name]:
                             return False
@@ -887,7 +895,7 @@ class DirectReceiver:
                 item['digest'] = ns._digest(current[0]['path'])
                 self.verified[identity] = (item['digest'], item['title'])
             if edges:
-                with sqlite3.connect((self.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True) as db:
+                with closing(sqlite3.connect((self.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True)) as db, db:
                     for edge in edges:
                         actual = db.execute('SELECT parent_thread_id, status FROM thread_spawn_edges WHERE child_thread_id=?',
                                             (edge['child'],)).fetchone()
@@ -961,7 +969,7 @@ class DirectReceiver:
             graph_changed = set()
             if edges:
                 try:
-                    with sqlite3.connect((self.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True) as db:
+                    with closing(sqlite3.connect((self.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True)) as db, db:
                         columns = {row[1] for row in db.execute('PRAGMA table_info(thread_spawn_edges)')}
                         if columns != {'parent_thread_id', 'child_thread_id', 'status'}:
                             return None
@@ -990,10 +998,13 @@ class DirectReceiver:
             dbs = sorted(p.name for p in db_paths)
             if 'state_5.sqlite' not in dbs:
                 return None
-            if any(replacement is not None for _, _, _, _, replacement, _ in recheck) and 'thread_history_1.sqlite' not in dbs:
-                return None
+            if any(replacement is not None for _, _, _, _, replacement, _ in recheck):
+                if 'thread_history_1.sqlite' not in dbs:
+                    return None
+                with closing(sqlite3.connect((self.profile / 'thread_history_1.sqlite').as_uri() + '?mode=ro', uri=True)) as db:
+                    indexer._validate_projection_schema(db)
             try:
-                with sqlite3.connect((self.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True) as db:
+                with closing(sqlite3.connect((self.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True)) as db, db:
                     existing_ids = {row[0] for row in db.execute('SELECT id FROM threads')}
             except sqlite3.Error:
                 return None
@@ -1016,7 +1027,7 @@ class DirectReceiver:
                 current_ids = ns._chat_catalog(self.profile, include_unsupported=True)
                 if any(identity in current_ids for identity, _, _, _ in prepared):
                     return None
-                with sqlite3.connect((self.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True) as db:
+                with closing(sqlite3.connect((self.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True)) as db, db:
                     for identity, _, _, _ in prepared:
                         if db.execute('SELECT 1 FROM threads WHERE id=? LIMIT 1', (identity,)).fetchone():
                             return None
@@ -1029,7 +1040,11 @@ class DirectReceiver:
                         relative = path.relative_to(self.profile).as_posix()
                         if ns._digest(path) != digest or manifest.get(relative) != digest:
                             raise ns.SyncError('Direct history changed during backup')
+                if self.before_commit and not self.before_commit():
+                    return None
                 latest = backup.replace_latest(self.profile, self.backup_root, selection, pre_commit=verify_backup)
+                if self.before_commit and not self.before_commit():
+                    return None
                 if not self._write_allowed():
                     return None
                 if path_reports:
@@ -1122,10 +1137,11 @@ class DirectReceiver:
     def poll(self, chat_reader, *, title_status_reader=None, graph_status_reader=None, on_check=None, on_restore=None, now=None):
         if self.pending_result is not None:
             return self.pending_result
-        if title_status_reader is None or graph_status_reader is None:
+        single = len(self.gate.gates) == 1
+        if not single and (title_status_reader is None or graph_status_reader is None):
             return {'state': 'WAITING', 'mock_only': False}
         def observe():
-            values = [chat_reader(), title_status_reader(), graph_status_reader()]
+            values = [chat_reader()] if single else [chat_reader(), title_status_reader(), graph_status_reader()]
             return {value[0]: value for value in values}
         observations = observe()
         revision = self.gate.observe(observations, now=now)

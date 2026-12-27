@@ -1,0 +1,341 @@
+{
+  "version": "0.1.4-alpha.1",
+  "baseline": {
+    "python": {
+      "discovered": 363,
+      "passed": 242,
+      "skipped": 121,
+      "additional_passed": 5
+    },
+    "node": 3,
+    "context_ms": [
+      88,
+      69,
+      73,
+      76,
+      68,
+      73,
+      75,
+      76,
+      73,
+      75,
+      79,
+      76
+    ],
+    "compare": {
+      "messages": 100000,
+      "seconds": 0.787,
+      "peak_MiB": 51.7
+    },
+    "publish": {
+      "seconds": 0.999,
+      "peak_MiB": 53
+    },
+    "localhost_ms": {
+      "new": [
+        604,
+        7537
+      ],
+      "update": [
+        490,
+        3009
+      ],
+      "family_delivery": 4003,
+      "import": 1897,
+      "repeat": 1023
+    }
+  },
+  "probes": [
+    {
+      "case": "build",
+      "modules": 25
+    },
+    {
+      "case": "same_id_other_directory",
+      "original_intact": true,
+      "retry": [
+        "PENDING",
+        "PENDING"
+      ],
+      "shared_updated": false
+    },
+    {
+      "backup": true,
+      "case": "message_content",
+      "endpoint": true,
+      "metadata": false
+    },
+    {
+      "case": "stale_status",
+      "rejected": true
+    },
+    {
+      "case": "tie_then_receive_only",
+      "excluded": true,
+      "longer_remote": true
+    },
+    {
+      "case": "worker_busy",
+      "caught_up": true,
+      "queued": true,
+      "result": "PermissionError",
+      "retry": "SCANNED"
+    },
+    {
+      "case": "broken_receiver_cache",
+      "result": "JSONDecodeError",
+      "status": "COMPLETE"
+    },
+    {
+      "case": "broken_receiver_header",
+      "result": "SyncError",
+      "status": "COMPLETE"
+    },
+    {
+      "case": "text_elements",
+      "result": "PENDING",
+      "shared_updated": false
+    },
+    {
+      "case": "archive_after_send",
+      "previously_shared": true,
+      "result": "PENDING",
+      "sent_archived_bytes": false
+    },
+    {
+      "case": "archive_during_recovery",
+      "matching_digest": false,
+      "queued": false,
+      "result": "PENDING"
+    },
+    {
+      "case": "direction_switch",
+      "pending": true,
+      "result": "PENDING"
+    },
+    {
+      "case": "interrupted_rotation",
+      "latest": false,
+      "previous": true,
+      "result": "manual"
+    },
+    {
+      "append": false,
+      "case": "interrupted",
+      "failed": "PENDING",
+      "local": 2,
+      "metadata_valid": true,
+      "preserved_backup": true,
+      "retries": [
+        "SCANNED",
+        "IDLE",
+        "IDLE"
+      ],
+      "shared": 2
+    },
+    {
+      "append": true,
+      "case": "interrupted",
+      "failed": "PENDING",
+      "local": 3,
+      "metadata_valid": false,
+      "preserved_backup": true,
+      "retries": [
+        "PENDING",
+        "PENDING",
+        "PENDING"
+      ],
+      "shared": 2
+    },
+    {
+      "backed_up": true,
+      "case": "tie",
+      "held": "PENDING",
+      "longer_selected": true,
+      "resumed": "SCANNED"
+    },
+    {
+      "case": "missing_rollout",
+      "original_exists": true,
+      "restored": false,
+      "retries": [
+        "PENDING",
+        "PENDING"
+      ]
+    },
+    {
+      "case": "bad_header",
+      "good_chat_published": false,
+      "queued": true,
+      "result": "SyncError"
+    },
+    {
+      "case": "bad_cache",
+      "good_chat_published": false,
+      "result": "JSONDecodeError"
+    },
+    {
+      "batch": 1,
+      "case": "queue",
+      "catalogs": 3,
+      "count": 2,
+      "elapsed_ms": 49,
+      "pending": 0,
+      "published": 2,
+      "reads": 40
+    },
+    {
+      "batch": 2,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 2,
+      "elapsed_ms": 21,
+      "pending": 0,
+      "published": 2,
+      "reads": 0
+    },
+    {
+      "batch": 3,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 2,
+      "elapsed_ms": 9,
+      "pending": 0,
+      "published": 2,
+      "reads": 0
+    },
+    {
+      "batch": 1,
+      "case": "queue",
+      "catalogs": 13,
+      "count": 12,
+      "elapsed_ms": 407,
+      "pending": 0,
+      "published": 12,
+      "reads": 240
+    },
+    {
+      "batch": 2,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 12,
+      "elapsed_ms": 83,
+      "pending": 0,
+      "published": 12,
+      "reads": 0
+    },
+    {
+      "batch": 3,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 12,
+      "elapsed_ms": 13,
+      "pending": 0,
+      "published": 12,
+      "reads": 0
+    },
+    {
+      "batch": 1,
+      "case": "queue",
+      "catalogs": 33,
+      "count": 36,
+      "elapsed_ms": 1037,
+      "pending": 4,
+      "published": 32,
+      "reads": 640
+    },
+    {
+      "batch": 2,
+      "case": "queue",
+      "catalogs": 5,
+      "count": 36,
+      "elapsed_ms": 398,
+      "pending": 0,
+      "published": 36,
+      "reads": 80
+    },
+    {
+      "batch": 3,
+      "case": "queue",
+      "catalogs": 1,
+      "count": 36,
+      "elapsed_ms": 55,
+      "pending": 0,
+      "published": 36,
+      "reads": 0
+    },
+    {
+      "case": "no_password",
+      "result": "PENDING",
+      "writes": 0
+    },
+    {
+      "case": "config_in_project",
+      "config_xml_rule": false,
+      "contains_virtualenv": true,
+      "env_rule": false,
+      "git_rule": true,
+      "result": "SCANNED",
+      "sdk_rule": true
+    },
+    {
+      "case": "send_workspace",
+      "checked": false,
+      "report": false,
+      "result": "SCANNED"
+    },
+    {
+      "case": "workspace_wait",
+      "chat_status": "COMPLETE",
+      "result": "WORKSPACE_PENDING",
+      "warning": "CoSyncX project transfer pending."
+    },
+    {
+      "case": "receive_offline",
+      "reload": false,
+      "state": "PENDING"
+    },
+    {
+      "case": "backup",
+      "generations": 1,
+      "old_bytes": true,
+      "sqlite_integrity": "ok"
+    },
+    {
+      "case": "paths",
+      "directions": 6,
+      "rejected": 5
+    },
+    {
+      "added": [
+        "requirements.txt"
+      ],
+      "case": "manifests",
+      "changed": [
+        "requirements.txt"
+      ],
+      "removed": [
+        "requirements.txt"
+      ],
+      "reported": [
+        ".flutter-sdk",
+        ".venv",
+        "node_modules"
+      ]
+    }
+  ],
+  "hub": [
+    {
+      "case": "build",
+      "modules": 25
+    },
+    {
+      "case": "offline_hub",
+      "catch_up_ms": 2914,
+      "delivery_to_hub_ms": 2027,
+      "parent_child_and_title": true,
+      "receiver_mode": "receiveonly",
+      "sender_paused": true
+    }
+  ]
+}

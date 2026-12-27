@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -55,7 +56,7 @@ class OrphanRestoreTests(unittest.TestCase):
             received.write_text(json.dumps(meta)+'\n'+'\n'.join(content[1:])+'\n')
             original.unlink()
             old = '/old/linux/missing.jsonl'
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('UPDATE threads SET rollout_path=?, cwd=? WHERE id=?',(old,'/source/Nexus',identity))
             receiver = DirectReceiver(source=source,titles=titles,graph=graph,profile=profile,backup_root=backups,
                 key=b'k'*32,mappings=[('/source/Nexus',str(project))],codex=codex,
@@ -73,17 +74,21 @@ class OrphanRestoreTests(unittest.TestCase):
                     'threadId':parent,'path':str(other),'cwd':str(project)}})+'\n').encode());server.stdin.flush()
                 self.assertIn('result',read_rpc_response(server,2))
                 before=other.read_bytes()
+                with orphan._repair_lock(receiver):
+                    with self.assertRaises(orphan.locking.MockChatBusy):
+                        with orphan._repair_lock(receiver):
+                            self.fail('unexpected concurrent repair')
                 with patch('cosync_orphan_restore.indexer._validate_projection_schema',side_effect=ns.SyncError('unknown schema')):
                     with self.assertRaises(ns.SyncError): orphan.prepare(receiver,identity,entries,old,'/source/Nexus')
                 self.assertFalse(original.exists())
                 self.assertFalse((backups/'direct-orphan-pending.json').exists())
                 stale=backups/'direct-orphan-stage.jsonl';stale.write_text('abandoned staging file');stale.chmod(0o600)
                 self.assertTrue(orphan.prepare(receiver,identity,entries,old,'/source/Nexus'))
-                with sqlite3.connect(profile/'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                     db.execute('UPDATE threads SET rollout_path=? WHERE id=?',('/other/changed.jsonl',identity))
                 self.assertFalse(orphan.resume(receiver))
                 self.assertFalse(original.exists())
-                with sqlite3.connect(profile/'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                     db.execute('UPDATE threads SET rollout_path=? WHERE id=?',(old,identity))
                 real_connect=sqlite3.connect
                 def fail_writable_db(path,*args,**kwargs):
@@ -93,13 +98,13 @@ class OrphanRestoreTests(unittest.TestCase):
                 with patch('cosync_orphan_restore.sqlite3.connect',side_effect=fail_writable_db):
                     with self.assertRaises(sqlite3.OperationalError): orphan.resume(receiver)
                 self.assertTrue(original.is_file())
-                with sqlite3.connect(profile/'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                     self.assertEqual(db.execute('SELECT rollout_path FROM threads WHERE id=?',(identity,)).fetchone()[0],old)
                 with patch('cosync_orphan_restore.indexer._reset_profile_projection',side_effect=ns.SyncError('interrupt')):
                     with self.assertRaises(ns.SyncError): orphan.resume(receiver)
                 self.assertTrue((backups/'direct-orphan-pending.json').is_file())
-                with sqlite3.connect(profile/'state_5.sqlite') as db:
-                    self.assertEqual(db.execute('SELECT rollout_path FROM threads WHERE id=?',(identity,)).fetchone()[0],str(original))
+                with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
+                    self.assertTrue(Path(db.execute('SELECT rollout_path FROM threads WHERE id=?',(identity,)).fetchone()[0]).samefile(original))
                 # The receiver itself resumes the interrupted repair before
                 # proceeding to a later batch, even with another chat open.
                 save_indexed=orphan._save_indexed
@@ -121,7 +126,7 @@ class OrphanRestoreTests(unittest.TestCase):
             # receiver discover and repair it without calling the helper.
             receiver._write_carry([])
             original.unlink()
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('UPDATE threads SET rollout_path=?,cwd=? WHERE id=?',(old,'/source/Nexus',identity))
             shutil.copyfile(other,source/'sessions'/other.name)
             (titles/'session_index.jsonl').write_text(json.dumps({'id':parent,'thread_name':'parent'})+'\n')
@@ -129,8 +134,8 @@ class OrphanRestoreTests(unittest.TestCase):
                 'omitted_missing':0,'omitted_archived':0}))
             receiver._receive()
             self.assertTrue(original.is_file())
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
-                self.assertEqual(db.execute('SELECT rollout_path FROM threads WHERE id=?',(identity,)).fetchone()[0],str(original))
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
+                self.assertTrue(Path(db.execute('SELECT rollout_path FROM threads WHERE id=?',(identity,)).fetchone()[0]).samefile(original))
             self.assertEqual(len(receiver._read_carry()),1)
 
 

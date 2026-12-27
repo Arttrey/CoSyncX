@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -42,7 +43,7 @@ class PublishBatchTests(unittest.TestCase):
             (titles_dir/'session_index.jsonl').write_text('')
             (graphdir/'graph.json').write_text(json.dumps({'format':'cosyncx-active-graph-v1','edges':[],
                 'omitted_missing':0,'omitted_archived':0}))
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT, status TEXT)')
                 db.executemany('INSERT INTO threads VALUES (?,0)',[(parent,),(child,)])
@@ -69,7 +70,7 @@ class PublishBatchTests(unittest.TestCase):
             grandchild='019b0000-0000-7000-8000-000000000003'
             path(grandchild).write_text(meta(grandchild,{'subagent':{'other':'guardian'}},parent_thread_id=child)+
                 json.dumps({'type':'event_msg','ordinal':1,'payload':{'type':'agent_message','message':'nested'}})+'\n')
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('INSERT INTO threads VALUES (?,0)',(grandchild,))
                 db.execute('INSERT INTO thread_spawn_edges VALUES (?,?,?)',(child,grandchild,'closed'))
             config['slots']=[next(s for s in slots if s['id']==parent)]
@@ -94,7 +95,7 @@ class PublishBatchTests(unittest.TestCase):
             source.write_text(meta + msg('first'))
             (profile / 'session_index.jsonl').write_text(json.dumps({'id': identity, 'thread_name': 'New'}) + '\n')
             (shared_titles / 'session_index.jsonl').write_text('')
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT)')
                 db.execute('INSERT INTO threads VALUES (?,0)', (identity,))
@@ -116,7 +117,7 @@ class PublishBatchTests(unittest.TestCase):
             self.assertEqual(counts, {})
             self.assertEqual(run_once({**config, 'slots': slots}, cache), {'PUBLISHED': 1})
             self.assertIn('second', dest.read_text())
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('UPDATE threads SET archived=1')
             self.assertEqual(discover()[0], [])
 
@@ -133,7 +134,7 @@ class PublishBatchTests(unittest.TestCase):
             (profile/'sessions'/name).write_text(meta + message('first') + message('second'))
             (exchange/'sessions'/name).write_text(meta + message('first'))
             (profile/'session_index.jsonl').write_text(json.dumps({'id':identity,'thread_name':'Existing'})+'\n')
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT)')
                 db.execute('INSERT INTO threads VALUES (?,0)', (identity,))
@@ -163,7 +164,7 @@ class PublishBatchTests(unittest.TestCase):
             source.write_text(json.dumps({'type':'session_meta','payload':{'id':identity,'cwd':'/local','source':'vscode'}})+'\n')
             (profile / 'session_index.jsonl').write_text(json.dumps({'id':identity,'thread_name':'New'})+'\n')
             (titles_dir / 'session_index.jsonl').write_text('')
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT)')
                 db.execute('INSERT INTO threads VALUES (?,0)', (identity,))
@@ -173,7 +174,7 @@ class PublishBatchTests(unittest.TestCase):
             slots, counts=discover_slots(config,ns._chat_catalog(profile,include_unsupported=True),{})
             self.assertEqual(slots, []); self.assertEqual(counts, {'DISCOVERY_GRAPH_PENDING':1})
             self.assertEqual(list((exchange/'sessions').iterdir()), [])
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('DELETE FROM thread_spawn_edges')
             source.write_text(json.dumps({'type':'session_meta','payload':{'id':identity,'cwd':'/local','source':'vscode',
                 'history_mode':'paginated','history_base':{'thread_id':child,'end_byte_offset':10,'end_ordinal_exclusive':1}}})+'\n')
@@ -192,7 +193,7 @@ class PublishBatchTests(unittest.TestCase):
             source.write_text(json.dumps({'type':'session_meta','payload':{'id':identity,'cwd':'/local','source':'vscode'}})+'\n')
             occupied.write_text('keep this unrelated file')
             (profile/'session_index.jsonl').write_text(json.dumps({'id':identity,'thread_name':'New'})+'\n')
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT)')
                 db.execute('INSERT INTO threads VALUES (?,0)',(identity,))

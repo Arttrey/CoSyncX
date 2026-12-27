@@ -94,6 +94,11 @@ def prepare_lineage(incoming: Path, destination: Path, thread_id: str,
     unmapped = set()
     unavailable_files = set()
     fallback_used = False
+    mapped = {}
+    def local_path(value):
+        if value not in mapped:
+            mapped[value] = _map_cwd(value,mappings)
+        return mapped[value]
     boundaries = {page: set() for page in pages}
     for page, source in dependencies.items():
         boundaries[source].add(pages[page]['history_base']['end_byte_offset'])
@@ -147,13 +152,14 @@ def prepare_lineage(incoming: Path, destination: Path, thread_id: str,
                                 mapped_roots = []
                                 for root in roots:
                                     try:
-                                        mapped_roots.append(_map_cwd(root, mappings))
+                                        mapped_roots.append(local_path(root))
                                     except ns.SyncError:
                                         ns.map_path(root, root, root)
                                         unmapped.add(root)
                                         if len(unmapped) > 10000:
                                             raise ns.SyncError('Too many unmapped working directories')
-                                        mapped_roots.append(root)
+                                        if not preserve_unmapped_history or page not in leaves:
+                                            mapped_roots.append(root)
                                 if mapped_roots != roots:
                                     payload['runtime_workspace_roots'] = mapped_roots
                                     changed = True
@@ -161,7 +167,7 @@ def prepare_lineage(incoming: Path, destination: Path, thread_id: str,
                             if cwd is not None:
                                 if not isinstance(cwd, str): raise ns.SyncError('Invalid working directory')
                                 try:
-                                    payload['cwd'] = _map_cwd(cwd, mappings)
+                                    payload['cwd'] = local_path(cwd)
                                     changed = True
                                 except ns.SyncError:
                                     if fallback is None and (not preserve_unmapped_history or

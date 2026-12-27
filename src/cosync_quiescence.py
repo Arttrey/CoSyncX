@@ -29,6 +29,20 @@ def parse_processes(output: str) -> bool:
 
 
 def is_quiet() -> bool:
+    if sys.platform=='win32':
+        import csv
+        import os
+        from pathlib import Path
+        try:
+            tasklist=Path(os.environ['SystemRoot'])/'System32'/'tasklist.exe'
+            output=subprocess.run([str(tasklist),'/FO','CSV','/NH'], capture_output=True,
+                creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),check=True,timeout=5)
+            rows=list(csv.reader(output.stdout.decode('utf-8',errors='replace').splitlines()))
+            if not rows or any(len(row)<2 or not row[1].isdigit() for row in rows):
+                raise QuiescenceError('Unexpected Windows process list')
+            return not any(row[0].casefold() in {'codex.exe','cursor.exe','codex-code-mode-host.exe'} for row in rows)
+        except (OSError, KeyError, subprocess.SubprocessError,csv.Error) as exc:
+            raise QuiescenceError('Cannot verify Windows processes') from exc
     if sys.platform not in ('darwin', 'linux'):
         raise QuiescenceError('Process check is not verified on this platform')
     try:

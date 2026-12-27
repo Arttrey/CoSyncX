@@ -1,3 +1,4 @@
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -15,7 +16,7 @@ class ArchivePlanTests(unittest.TestCase):
         self.profile = Path(self.tmp.name).resolve()
         self.ids = [f'019b0000-0000-7000-8000-{n:012d}' for n in range(1, 4)]
         self.database = self.profile / 'state_5.sqlite'
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER)')
             db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT, status TEXT)')
             db.executemany('INSERT INTO threads VALUES (?,?)', [(self.ids[0], 1), (self.ids[1], 1), (self.ids[2], 0)])
@@ -34,7 +35,7 @@ class ArchivePlanTests(unittest.TestCase):
     def test_missing_history_or_cycle_fails_closed(self):
         with patch.object(plan.ns, '_chat_catalog', return_value={self.ids[0]: self.catalog[self.ids[0]]}):
             with self.assertRaises(ns.SyncError): plan.archive_impact(self.profile, [self.ids[0]])
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('INSERT INTO thread_spawn_edges VALUES (?,?,?)', (self.ids[1], self.ids[0], 'closed'))
         with patch.object(plan.ns, '_chat_catalog', return_value=self.catalog):
             with self.assertRaises(ns.SyncError): plan.archive_impact(self.profile, [self.ids[0]])

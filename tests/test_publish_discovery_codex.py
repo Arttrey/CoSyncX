@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -40,7 +41,7 @@ class DiscoveryCodexTests(unittest.TestCase):
             result=subprocess.run([str(codex),'migrate-rollouts','--apply','--json'],
                 env={**os.environ,'CODEX_HOME':str(sender)},capture_output=True,timeout=30)
             self.assertEqual(result.returncode,0)
-            with sqlite3.connect(sender/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(sender/'state_5.sqlite')) as db, db:
                 db.execute('INSERT INTO thread_spawn_edges (parent_thread_id,child_thread_id,status) VALUES (?,?,?)',
                            (parent,child,'closed'))
             (sender/'session_index.jsonl').write_text(json.dumps({'id':parent,'thread_name':'New chat'})+'\n')
@@ -72,7 +73,7 @@ class DiscoveryCodexTests(unittest.TestCase):
                 folder_ids=('sessions','titles','graph'),peer_id='vps')
             with patch('cosync_direct_restore.quiescence.is_quiet',return_value=True):
                 self.assertEqual(consumer._receive(),2)
-            with sqlite3.connect(receiver/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(receiver/'state_5.sqlite')) as db, db:
                 self.assertEqual(db.execute('SELECT parent_thread_id,status FROM thread_spawn_edges WHERE child_thread_id=?',
                                             (child,)).fetchone(),(parent,'closed'))
                 self.assertEqual(db.execute('SELECT count(*) FROM threads WHERE id IN (?,?) AND archived=0',

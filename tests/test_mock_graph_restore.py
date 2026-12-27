@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -21,7 +22,7 @@ class MockGraphRestoreTests(unittest.TestCase):
         mock.init_mock_profile(self.profile, self.key, self.shared)
         self.ids = [f'019b0000-0000-7000-8000-{n:012d}' for n in range(1, 6)]
         self.db = self.profile / 'state_5.sqlite'
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER)')
             db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT PRIMARY KEY, status TEXT)')
             db.executemany('INSERT INTO threads VALUES (?,0)', [(identity,) for identity in self.ids])
@@ -34,12 +35,12 @@ class MockGraphRestoreTests(unittest.TestCase):
 
     def test_updates_only_selected_edges_and_saves_previous_database(self):
         self.assertEqual(restore.apply_graph(self.profile, self.shared, self.backup, self.graph, self.key), 1)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(db.execute('SELECT parent_thread_id,status FROM thread_spawn_edges WHERE child_thread_id=?',
                                         (self.ids[1],)).fetchone(), (self.ids[0], 'closed'))
             self.assertEqual(db.execute('SELECT parent_thread_id,status FROM thread_spawn_edges WHERE child_thread_id=?',
                                         (self.ids[4],)).fetchone(), (self.ids[3], 'closed'))
-        with sqlite3.connect(self.backup / 'latest' / 'state_5.sqlite') as db:
+        with closing(sqlite3.connect(self.backup / 'latest' / 'state_5.sqlite')) as db, db:
             self.assertEqual(db.execute('SELECT parent_thread_id,status FROM thread_spawn_edges WHERE child_thread_id=?',
                                         (self.ids[1],)).fetchone(), (self.ids[2], 'open'))
         self.assertEqual(restore.apply_graph(self.profile, self.shared, self.backup, self.graph, self.key), 0)
@@ -50,7 +51,7 @@ class MockGraphRestoreTests(unittest.TestCase):
         with self.assertRaises(ns.SyncError): restore.apply_graph(self.profile, self.shared, self.backup, self.graph, self.key)
         self.data['omitted_missing'] = 0
         self.graph.write_text(json.dumps(self.data))
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute('UPDATE threads SET archived=1 WHERE id=?', (self.ids[1],))
         with self.assertRaises(ns.SyncError): restore.apply_graph(self.profile, self.shared, self.backup, self.graph, self.key)
         self.assertFalse((self.backup / 'latest').exists())
@@ -62,7 +63,7 @@ class MockGraphRestoreTests(unittest.TestCase):
         self.assertEqual(restore.apply_graph(self.profile, self.shared, self.backup, self.graph, self.key,
                                             use_existing_backup=True), 1)
         self.assertEqual((self.backup / 'latest' / chat.name).read_text(), 'original history')
-        with sqlite3.connect(self.backup / 'latest' / self.db.name) as db:
+        with closing(sqlite3.connect(self.backup / 'latest' / self.db.name)) as db, db:
             self.assertEqual(db.execute('SELECT parent_thread_id FROM thread_spawn_edges WHERE child_thread_id=?',
                                         (self.ids[1],)).fetchone(), (self.ids[2],))
 
@@ -72,12 +73,12 @@ class MockGraphRestoreTests(unittest.TestCase):
         with self.assertRaises(ns.SyncError):
             restore.apply_graph(self.profile, self.shared, self.backup, self.graph, self.key,
                                 use_existing_backup=True)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(db.execute('SELECT parent_thread_id FROM thread_spawn_edges WHERE child_thread_id=?',
                                         (self.ids[1],)).fetchone(), (self.ids[2],))
 
     def test_rejects_cycle_created_by_merging_with_local_edges(self):
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute('INSERT INTO thread_spawn_edges VALUES (?,?,?)', (self.ids[1], self.ids[0], 'closed'))
         with self.assertRaises(ns.SyncError):
             restore.apply_graph(self.profile, self.shared, self.backup, self.graph, self.key)

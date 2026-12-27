@@ -1,0 +1,86 @@
+{
+  "candidate": "1.0.0-beta.3",
+  "date": "2026-12-27",
+  "plugin_sha256": "d133a61401cf1c9a05067727d28172095c965afa568106fc6b5b9d5edf17d476",
+  "source_sha256": "f54d3c9932ec712ed545408f401e20718bc52c4b2df0064e9e5be0baac8d1171",
+  "environment": {
+    "linux": "x86_64 VPS",
+    "linux_python": "3.12.3",
+    "linux_syncthing": "2.1.7",
+    "windows_python": "3.13.4",
+    "windows_syncthing": "2.2.0",
+    "codex_cli_both": "0.180.0-alpha.5.1",
+    "hub": "receiveencrypted, separate dynamic user on same VPS as Linux client",
+    "network": "SSH loopback forwards for Windows, loopback for Linux",
+    "installed": false
+  },
+  "suite": {
+    "linux_main": {
+      "ran": 130,
+      "duration_s": 241.977,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0
+    },
+    "linux_legacy": {
+      "ran": 23,
+      "duration_s": 114.872,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0
+    },
+    "overlap": [
+      "test_codex_contract.CodexContractTests.test_rewritten_pagination_opens_with_real_codex"
+    ],
+    "distinct": 152,
+    "earlier_runs": "First combined run inconclusive, separate legacy run showed five harness failures. Fixed test paths and imports before successful runs."
+  },
+  "benchmark": {
+    "messages": 100000,
+    "compare_s": 0.785,
+    "publish_s": 0.597,
+    "process_peak_MiB": 42.1,
+    "scope": "observed high water mark includes startup and may include inherited memory"
+  },
+  "alternating": [
+    {
+      "delivery_ms": 2824,
+      "windows_index_ms": 2116,
+      "reverse_including_linux_index_ms": 6583,
+      "vault_files": 4,
+      "vault_marker_matches": 0
+    },
+    {
+      "delivery_ms": 3048,
+      "windows_index_ms": 2236,
+      "reverse_including_linux_index_ms": 6392,
+      "vault_files": 4,
+      "vault_marker_matches": 0
+    }
+  ],
+  "checks": {
+    "synthetic": true,
+    "linux_context": true,
+    "linux_stop": true,
+    "windows_offline_while_linux_publishes": true,
+    "linux_offline_while_windows_publishes": true,
+    "windows_indexed": 2,
+    "linux_indexed": 2,
+    "linux_receive_profile": "new empty",
+    "title_unicode": true,
+    "child_edge": true,
+    "visible_items": true,
+    "local_workdirs": true,
+    "reverse_sha256_match": true,
+    "repeated_event_unchanged": true,
+    "temporary_paths_removed": true,
+    "original_pids_unchanged": true
+  },
+  "unverified": [
+    "macOS",
+    "three distinct operating systems",
+    "desktop dual boot",
+    "direct WAN",
+    "Cursor GUI"
+  ]
+}

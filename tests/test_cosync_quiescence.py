@@ -13,8 +13,18 @@ class QuiescenceTests(unittest.TestCase):
         for malformed in ('', 'not-a-process', '4'):
             with self.subTest(value=malformed), self.assertRaises(q.QuiescenceError): q.parse_processes(malformed)
 
+    def test_windows_tasklist(self):
+        with mock.patch.object(q.sys,'platform','win32'), mock.patch.dict('os.environ',{'SystemRoot':'C:/Windows'}), mock.patch.object(q.subprocess,'run') as command:
+            command.return_value.stdout=b'"Cursor.exe","123","Console"'
+            self.assertFalse(q.is_quiet())
+            command.return_value.stdout=b'"other.exe","123","Console"'
+            self.assertTrue(q.is_quiet())
+            command.return_value.stdout=b'bad'
+            with self.assertRaises(q.QuiescenceError):
+                q.is_quiet()
+
     def test_unknown_platform_and_process_failure_fail_closed(self):
-        with mock.patch.object(q.sys, 'platform', 'win32'):
+        with mock.patch.object(q.sys, 'platform', 'unsupported'):
             with self.assertRaises(q.QuiescenceError): q.is_quiet()
         with mock.patch.object(q.sys, 'platform', 'darwin'), mock.patch.object(q.subprocess, 'run', side_effect=OSError):
             with self.assertRaises(q.QuiescenceError): q.is_quiet()

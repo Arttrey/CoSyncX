@@ -32,5 +32,12 @@ const event = { id: 'a'.repeat(32), state: 'RESTORED', indexed: true, changed_ch
     assert.strictEqual(value, event.id);
     fail = false;
     assert.strictEqual(await reload(later, true), true);
+    const memory = new Map();
+    const workspace = { get(k) { return memory.get(k); }, async update(k,v) { memory.set(k,v); } };
+    const first = makeRestoreReloader(vscode,workspace);
+    await first(event,true);
+    await first(later,true);
+    const restarted = makeRestoreReloader(vscode,workspace);
+    assert.strictEqual(await restarted(event,true), false);
     console.log('Cursor restore reload test: OK');
 })().catch(error => { console.error(error); process.exitCode = 1; });

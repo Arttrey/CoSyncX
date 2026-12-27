@@ -18,6 +18,10 @@ def main():
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
+        data = root / 'plugin-data'
+        subprocess.run([str(app), 'plugin', 'init', '--data', str(data.resolve())], check=True, timeout=45)
+        if json.loads((data/'config.json').read_bytes())['transfer'] != 'receive':
+            raise RuntimeError('Invalid default transfer mode')
         home = root / 'engine'
         setup = subprocess.run([str(app), 'engine', 'prepare-managed', '--home', str(home),
                                 '--gui-port', str(port)], capture_output=True, timeout=45)

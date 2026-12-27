@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+from contextlib import closing
 import subprocess
 import tempfile
 
@@ -52,7 +53,7 @@ def restore(source: Path, profile: Path, shared: Path, backup_root: Path, key: b
     for parent_id in set(parents.values()):
         if parent_id not in local_catalog or any(item['folder'] != 'sessions' for item in local_catalog[parent_id]):
             raise ns.SyncError('Mock parent is not active')
-    with sqlite3.connect((profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True) as db:
+    with closing(sqlite3.connect((profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True)) as db, db:
         states = dict(db.execute('SELECT id, archived FROM threads'))
     if any(states.get(parent_id) != 0 for parent_id in parents.values()):
         raise ns.SyncError('Mock parent is not indexed')
@@ -290,7 +291,7 @@ def rollback(profile: Path, shared: Path, backup_root: Path, key: bytes) -> None
         for name in db_names:
             path = profile / name
             if path.is_symlink() or not path.is_file(): raise ns.SyncError('Mock child database unavailable')
-            with sqlite3.connect(saved[name].as_uri() + '?mode=ro', uri=True) as db:
+            with closing(sqlite3.connect(saved[name].as_uri() + '?mode=ro', uri=True)) as db, db:
                 if db.execute('PRAGMA quick_check').fetchone() != ('ok',): raise ns.SyncError('Mock child backup database invalid')
         def copy_saved(name, target):
             tmp = target.with_name('.cosyncx-child-recover-' + os.urandom(12).hex())
@@ -318,8 +319,8 @@ def rollback(profile: Path, shared: Path, backup_root: Path, key: bytes) -> None
         elif title.is_file():
             title.unlink()
         for name in sorted(db_names):
-            with sqlite3.connect(saved[name].as_uri() + '?mode=ro', uri=True) as src:
-                with sqlite3.connect(profile / name, timeout=1) as dst:
+            with closing(sqlite3.connect(saved[name].as_uri() + '?mode=ro', uri=True)) as src, src:
+                with closing(sqlite3.connect(profile / name, timeout=1)) as dst, dst:
                     src.backup(dst)
                     if dst.execute('PRAGMA quick_check').fetchone() != ('ok',): raise ns.SyncError('Mock child recovery database invalid')
         journal.unlink()

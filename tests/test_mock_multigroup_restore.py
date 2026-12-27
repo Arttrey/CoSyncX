@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -81,7 +82,7 @@ class GroupReportRecoveryTests(unittest.TestCase):
             self.assertTrue(result['path_report'].is_file())
             report = json.loads(result['path_report'].read_text())
             self.assertEqual(set(report['chats']), set(identities) | {child})
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 self.assertEqual(dict(db.execute('SELECT id, archived FROM threads')),
                                  {identity: 0 for identity in [*identities, child]})
             manifest = json.loads((backups / 'latest' / 'manifest.json').read_text())
@@ -119,7 +120,8 @@ class GroupReportRecoveryTests(unittest.TestCase):
             self.assertTrue(pending.is_file())
             groups.recover(profile, shared, backups, key)
             self.assertEqual(json.loads((backups / name).read_text()), {'warning': 'test workspace'})
-            self.assertEqual((backups / name).stat().st_mode & 0o077, 0)
+            if os.name != 'nt':
+                self.assertEqual((backups / name).stat().st_mode & 0o077, 0)
             self.assertTrue(manifest.is_file())
             self.assertFalse(journal.exists())
             self.assertFalse(steps.exists())

@@ -142,6 +142,7 @@ class CodexQueueTests(unittest.TestCase):
 import json, os, sys
 from pathlib import Path
 from unittest.mock import patch
+sys.path.insert(0,sys.argv[2])
 from cosync_direct_restore import DirectReceiver
 args=json.loads(sys.argv[1])
 source,titles,graph,profile,backup,project,codex=map(Path,args)
@@ -159,7 +160,8 @@ with patch('cosync_direct_restore.indexer._index_profile', side_effect=lambda *a
 raise SystemExit(1)
 '''
                             paths = [str(x) for x in (source, titles, graph, profile, backup, project, codex)]
-                            killed = subprocess.run([sys.executable, '-c', worker, json.dumps(paths)],
+                            killed = subprocess.run([sys.executable, '-I', '-B', '-c', worker, json.dumps(paths),
+                                                     str(Path(__file__).resolve().parents[1]/'src')],
                                                     capture_output=True, timeout=30)
                             self.assertEqual(killed.returncode, 42, killed.stderr.decode())
                             self.assertEqual(json.loads((backup / 'direct-restore-pending.json').read_text())['phase'], 'indexing')

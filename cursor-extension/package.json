@@ -2,7 +2,7 @@
   "name": "nexus-sync-status",
   "displayName": "CoSyncX Status",
   "description": "Local CoSyncX snapshot status",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "publisher": "nexus-local",
   "engines": {
     "vscode": "^1.85.0"

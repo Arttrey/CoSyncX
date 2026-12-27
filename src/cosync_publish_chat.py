@@ -1,6 +1,7 @@
 """Publish a stable copy of one conversation into an existing exchange folder."""
 import argparse
 import json
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -10,15 +11,34 @@ import time
 
 import cosync_message_policy as policy
 import nexus_sync as ns
+from mock_paginated_import import _VisibleMessages
 
 
 _NAME = re.compile(r'^rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$')
 
 
+def _copy_prefix(snapshot, old, size, expected):
+    # The snapshot has already passed complete-record validation. Copy its
+    # prefix only if it matches the previously observed destination exactly.
+    digest = hashlib.sha256()
+    with snapshot.open('rb') as src, old.open('xb') as out:
+        while size:
+            chunk = src.read(min(size,1024*1024))
+            if not chunk:
+                break
+            digest.update(chunk)
+            out.write(chunk)
+            size -= len(chunk)
+    if not size and digest.hexdigest() == expected:
+        return True
+    old.unlink()
+    return False
+
+
 def publish(source: Path, destination: Path, state_dir: Path, *, replace_initial: bool = False,
             prefer_local: bool = False, prefer_more: bool = False,
             path_roots: tuple[str, str] | None = None, subagent: bool = False,
-            prefer_local_on_tie: bool = False) -> str:
+            prefer_local_on_tie: bool = False, before_commit=None, prepare_snapshot=None) -> str:
     """Copy a complete stable history; retain one backup and defer conflicts."""
     source, destination, state_dir = map(Path, (source, destination, state_dir))
     if not all(p.is_absolute() for p in (source, destination, state_dir)):
@@ -57,18 +77,37 @@ def publish(source: Path, destination: Path, state_dir: Path, *, replace_initial
         return 'CONFLICT'
     if previous is None and not replace_initial:
         return 'NEEDS_INITIAL_APPROVAL'
+    if previous and previous['digest'] == before and source.stat().st_size == destination.stat().st_size:
+        if ns._digest(source) == before and ns._digest(destination) == before:
+            return 'UNCHANGED'
     with tempfile.TemporaryDirectory(prefix='.publish-', dir=state_dir) as tmp:
         snapshot, old = Path(tmp) / 'new.jsonl', Path(tmp) / 'old.jsonl'
-        ns._copy_stable_chat(source, snapshot)
-        digest = ns._digest(snapshot)
+        local = _VisibleMessages(subagent, ordered=True) if prefer_more else None
+        size = destination.stat().st_size
+        boundary = size if prefer_more and not subagent and source.stat().st_size > size else None
+        prefix_count = None
+        def observe(record, length):
+            nonlocal prefix_count, boundary
+            local.add(record,length)
+            if boundary is not None:
+                boundary -= length
+                if boundary == 0:
+                    prefix_count = local.visible_count
+        digest = ns._copy_stable_chat(source, snapshot, observe=observe if local else None)
         if prefer_local and previous and before != previous['digest'] and digest == previous['digest']:
             return 'WAITING_REMOTE'
         changed = digest != before
+        appended = (changed and prefer_more and prefix_count is not None and not local.mixed
+                    and local.visible_count > prefix_count and _copy_prefix(snapshot,old,size,before))
         if changed and prefer_more:
-            ns._copy_stable_chat(destination, old)
-            if ns._digest(old) != before or ns._digest(destination) != before:
+            remote = _VisibleMessages(subagent, ordered=True)
+            if appended:
+                # The single-stream prefix has strictly fewer visible messages.
+                # Keep the same policy and revision checks for both paths.
+                remote.visible_count = prefix_count
+            elif ns._copy_stable_chat(destination, old, observe=remote.add) != before:
                 return 'CONFLICT'
-            decision = policy.choose(snapshot, old, *path_roots, subagent=subagent)
+            decision = policy.compare(snapshot, old, *path_roots, local, remote)
             if decision == 'TARGET_MORE': return 'WAITING_REMOTE'
             if decision == 'TIE' and not prefer_local_on_tie: return 'TIE'
             if decision == 'EQUAL':
@@ -86,12 +125,21 @@ def publish(source: Path, destination: Path, state_dir: Path, *, replace_initial
             if ns._digest(old) != before or ns._digest(destination) != before:
                 return 'CONFLICT'
             os.chmod(old, 0o600)
-            with old.open('rb') as stream:
+            with old.open('r+b') as stream:
                 os.fsync(stream.fileno())
-            os.replace(old, backup)
             os.chmod(snapshot, 0o600)
-            with snapshot.open('rb') as stream:
+            with snapshot.open('r+b') as stream:
                 os.fsync(stream.fileno())
+            if before_commit is not None:
+                if not before_commit() or (prepare_snapshot and not prepare_snapshot(digest)):
+                    return 'PENDING'
+                if ns._digest(destination) != before or ns._digest(source) != digest:
+                    return 'PENDING'
+            os.replace(old, backup)
+            # Rotation can stall on a Windows handle. Revalidate after the
+            # backup is durable, as close as possible to the final rename.
+            if ns._digest(source) != digest or ns._digest(destination) != before:
+                return 'PENDING'
             os.replace(snapshot, destination)
         fd, temporary = tempfile.mkstemp(prefix='.state-', dir=state_dir)
         try:

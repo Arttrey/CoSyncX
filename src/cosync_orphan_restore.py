@@ -24,6 +24,11 @@ import nexus_sync as ns
 
 @contextmanager
 def _repair_lock(receiver):
+    if os.name == 'nt':
+        from cosync_winlocks import repair
+        with repair(receiver.backup_root, locking.MockChatBusy):
+            yield
+        return
     if sys.platform not in ('darwin', 'linux'):
         raise ns.SyncError('Orphan repair lock unavailable on this platform')
     import fcntl
@@ -71,7 +76,8 @@ def _save_indexed(receiver, record):
     updated['authentication'] = ns._manifest_tag(updated, receiver.key)
     fd, temporary = tempfile.mkstemp(prefix='.orphan-journal-', dir=receiver.backup_root)
     try:
-        os.fchmod(fd, 0o600)
+        if hasattr(os,'fchmod'):
+            os.fchmod(fd, 0o600)
         with os.fdopen(fd, 'w') as out:
             json.dump(updated, out); out.flush(); os.fsync(out.fileno())
         if journal.is_symlink() or _read(receiver) != record:
@@ -91,7 +97,8 @@ def prepare(receiver, identity, entries, old_path, old_cwd):
 def _prepare_locked(receiver, identity, entries, old_path, old_cwd):
     if (len(entries) != 1 or entries[0].get('folder') != 'sessions'
             or not isinstance(old_path, str) or not isinstance(old_cwd, str)
-            or not (Path(old_path).is_absolute() or PureWindowsPath(old_path).is_absolute())
+            or not (Path(old_path).is_absolute() or PureWindowsPath(old_path).is_absolute()
+                    or (os.name=='nt' and old_path.startswith('/') and not old_path.startswith('//')))
             or Path(old_path).exists()):
         return False
     journal = receiver.backup_root / 'direct-orphan-pending.json'
@@ -100,7 +107,8 @@ def _prepare_locked(receiver, identity, entries, old_path, old_cwd):
         return False
     if stage.exists():
         info = stage.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or stage.resolve()!=stage
+                or (os.name!='nt' and (info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077))):
             return False
         stage.unlink()
     projection = receiver.profile / 'thread_history_1.sqlite'
@@ -179,13 +187,23 @@ def _resume_locked(receiver, on_restore=None):
             or ns._digest(manifest) != record.get('backup_digest')):
         return False
     destination = receiver.profile.joinpath(*parts)
+    if (not destination.is_relative_to(receiver.profile/'sessions')
+            or destination.resolve() != destination or any('\\' in part or ':' in part for part in parts)):
+        return False
     if record['phase'] == 'indexed':
         if (destination.is_symlink() or not destination.is_file()
                 or not any(item['id'] == record['event_id'] for item in receiver._read_carry())):
             return False
         with closing(sqlite3.connect((receiver.profile / 'state_5.sqlite').as_uri() + '?mode=ro', uri=True)) as db:
             row = db.execute('SELECT rollout_path,cwd,archived FROM threads WHERE id=?', (identity,)).fetchone()
-        if row != (str(destination), record['new_cwd'], 0):
+        # Codex canonicalizes paths to extended-length form on Windows.
+        if not row or row[2] != 0:
+            return False
+        try:
+            if (not Path(row[0]).samefile(destination)
+                    or not Path(row[1]).samefile(record['new_cwd'])):
+                return False
+        except (OSError,ValueError,TypeError):
             return False
         stage.unlink(missing_ok=True)
         (receiver.backup_root / 'direct-orphan-pending.json').unlink()

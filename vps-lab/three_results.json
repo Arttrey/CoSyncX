@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-27",
+  "candidate": "1.0.0-beta.3",
+  "plugin_sha256": "d133a61401cf1c9a05067727d28172095c965afa568106fc6b5b9d5edf17d476",
+  "synthetic_only": true,
+  "gui": false,
+  "native_macos_verified": false,
+  "native_three_os": false,
+  "production_deployment": false,
+  "run": {
+    "mode": "rehearsal",
+    "exit_code": 0,
+    "route": [
+      "Linux",
+      "Windows A",
+      "Windows B",
+      "Linux"
+    ],
+    "clients_connected_one_at_a_time": true,
+    "linux_client_on_hub_host": true,
+    "hub": "receiveencrypted",
+    "syncthing": {
+      "linux": "2.1.7",
+      "windows": "2.2.0"
+    },
+    "codex": "0.180.0-alpha.5.1",
+    "network": "SSH loopback tunnel for Windows, Linux on loopback",
+    "observed_ms": {
+      "windows_delivery": 2918,
+      "windows_import": 2379,
+      "third_client_including_start_and_teardown": 12968,
+      "windows_publish_through_linux_readback_including_third_client": 21707
+    },
+    "encrypted_files": 4,
+    "encrypted_names": 4,
+    "bytes": 11321,
+    "clear_hits_for_six_fixed_markers": 0,
+    "third_marker_in_linux_thread_items": true,
+    "title_child_link_workdir_and_repeat_verified": true,
+    "linux_source_preserved": true,
+    "temporary_services_and_profiles_removed": true,
+    "existing_syncthing_pids_unchanged": true
+  },
+  "controls": {
+    "python": 4,
+    "node_mock": 3
+  },
+  "initial_attempt": "Windows rollout path check failed. Samefile and exact fixture checks added, full rehearsal passed.",
+  "remaining": [
+    "Native Mac with authorization",
+    "Native three-OS handoff",
+    "Cursor GUI with authorization",
+    "Direct WAN without SSH not tested"
+  ]
+}

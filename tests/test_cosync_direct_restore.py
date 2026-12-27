@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -33,7 +34,7 @@ class DirectRestoreTests(unittest.TestCase):
             (titles/'session_index.jsonl').write_text(json.dumps({'id':identity,'thread_name':'name'})+'\n')
             (graph/'graph.json').write_text(json.dumps({'format':'cosyncx-active-graph-v1','edges':[],
                                                        'omitted_missing':0,'omitted_archived':0}))
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?,0)', (identity,))
             receiver = DirectReceiver(source=source,titles=titles,graph=graph,profile=profile,backup_root=backups,
@@ -79,9 +80,7 @@ class DirectRestoreTests(unittest.TestCase):
                 cache.assert_called_once()
                 self.assertEqual(poll(2), result)
 
-    @unittest.skipUnless(sys.platform in ('linux', 'darwin'), 'requires Unix writer locks')
     def test_busy_chat_is_retried_without_blocking_an_independent_chat(self):
-        import fcntl
         with tempfile.TemporaryDirectory(prefix='cosyncx-busy-queue-') as tmp:
             root = Path(tmp).resolve()
             source, titles, graph, profile, backups, project = (root / name for name in
@@ -104,7 +103,7 @@ class DirectRestoreTests(unittest.TestCase):
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1',
                 'edges': [{'parent': busy, 'child': child, 'status': 'closed'}],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT, status TEXT)')
                 db.execute('INSERT INTO threads VALUES (?, 0)', (orphan,))
@@ -126,7 +125,12 @@ class DirectRestoreTests(unittest.TestCase):
                     patch('cosync_direct_restore.indexer._index_profile', side_effect=index) as indexer, \
                     patch('cosync_direct_restore.mock_graph_restore._apply_graph') as apply_graph:
                 with (lockdir / (busy + '.lock')).open('a+b') as stream:
-                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    if os.name == 'nt':
+                        import msvcrt
+                        msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                     self.assertEqual(poll(0)['state'], 'WAITING')
                     first = poll(1)
                     self.assertEqual(first['state'], 'PENDING')
@@ -149,7 +153,7 @@ class DirectRestoreTests(unittest.TestCase):
                 self.assertEqual(deferred['state'], 'PENDING')
                 if deferred.get('acknowledge_required'):
                     receiver.acknowledge(deferred.get('restore_event'))
-                with sqlite3.connect(profile / 'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                     db.execute('DELETE FROM threads WHERE id=?', (orphan,))
                 self.assertEqual(poll(122)['state'], 'PENDING')
                 third = poll(123)
@@ -176,7 +180,7 @@ class DirectRestoreTests(unittest.TestCase):
             (titles / 'session_index.jsonl').write_text(json.dumps({'id': identity, 'thread_name': 'test'}) + '\n')
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?, 1)', (identity,))
             receiver = DirectReceiver(source=source, titles=titles, graph=graph, profile=profile,
@@ -214,7 +218,7 @@ class DirectRestoreTests(unittest.TestCase):
                 json.dumps({'id': identity, 'thread_name': 'test'}) + '\n' for identity in identities))
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
             args = dict(source=source, titles=titles, graph=graph, profile=profile, backup_root=backups,
                 key=b'k' * 32, mappings=[('/source/Nexus', str(project))], codex=Path(sys.executable),
@@ -260,7 +264,7 @@ class DirectRestoreTests(unittest.TestCase):
             (titles / 'session_index.jsonl').write_text(json.dumps({'id': identity, 'thread_name': 'test'}) + '\n')
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
             args = dict(source=source, titles=titles, graph=graph, profile=profile, backup_root=backups,
                 key=b'k' * 32, mappings=[('/source/Nexus', str(project))], codex=Path(sys.executable),
@@ -272,7 +276,8 @@ class DirectRestoreTests(unittest.TestCase):
             saved = json.loads((profile / 'sessions' / history.name).read_text())
             self.assertEqual(saved['payload']['cwd'], str(project))
             report_path = backups / 'missing-paths.json'
-            self.assertEqual(report_path.stat().st_mode & 0o077, 0)
+            if os.name != 'nt':
+                self.assertEqual(report_path.stat().st_mode & 0o077, 0)
             report = json.loads(report_path.read_text())
             self.assertEqual(report['chats'][identity]['unmapped_working_directories'], [foreign])
             self.assertEqual(receiver.path_warning_count, 1)
@@ -310,7 +315,7 @@ class DirectRestoreTests(unittest.TestCase):
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1',
                 'edges': [{'parent': protected, 'child': child, 'status': 'closed'}],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?, 0)', (protected,))
             receiver = DirectReceiver(source=source, titles=titles, graph=graph, profile=profile,
@@ -354,20 +359,21 @@ class DirectRestoreTests(unittest.TestCase):
             (titles / 'session_index.jsonl').write_text(json.dumps({'id': identity, 'thread_name': 'test'}) + '\n')
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER)')
-            with sqlite3.connect(profile / 'thread_history_1.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'thread_history_1.sqlite')) as db, db:
                 db.execute('CREATE TABLE example (id INTEGER)')
             args = dict(source=source, titles=titles, graph=graph, profile=profile, backup_root=backups,
                 key=b'k' * 32, mappings=[('/source/Nexus', str(project))], codex=Path(sys.executable),
                 folder_ids=('sessions', 'titles', 'graph'), peer_id='vps', quiet_seconds=0)
             def index(_profile, thread, *_args, **_kwargs):
-                with sqlite3.connect(profile / 'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                     db.execute('INSERT OR IGNORE INTO threads VALUES (?, 0)', (thread,))
                 (profile / 'session_index.jsonl').write_text(json.dumps({'id': thread, 'thread_name': 'test'}) + '\n')
             first = DirectReceiver(**args)
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True), \
                     patch('cosync_direct_restore.indexer._index_profile', side_effect=index), \
+                    patch('cosync_direct_restore.indexer._validate_projection_schema'), \
                     patch('cosync_direct_restore.indexer._reset_profile_projection'):
                 self.assertEqual(first._receive(), 1)
                 original_id = json.loads((backups / 'direct-restore-pending.json').read_text())['event_id']
@@ -411,9 +417,9 @@ class DirectRestoreTests(unittest.TestCase):
             (titles / 'session_index.jsonl').write_text(json.dumps({'id': identity, 'thread_name': 'test'}) + '\n')
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER)')
-            with sqlite3.connect(profile / 'thread_history_1.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'thread_history_1.sqlite')) as db, db:
                 db.execute('CREATE TABLE example (id INTEGER)')
             args = dict(source=source, titles=titles, graph=graph, profile=profile, backup_root=backups,
                 key=b'k' * 32, mappings=[('/source/Nexus', str(project))], codex=Path(sys.executable),
@@ -423,11 +429,12 @@ class DirectRestoreTests(unittest.TestCase):
                 calls.append(thread)
                 if len(calls) == 1:
                     raise ns.SyncError('synthetic interruption')
-                with sqlite3.connect(profile / 'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                     db.execute('INSERT OR IGNORE INTO threads VALUES (?, 0)', (thread,))
                 (profile / 'session_index.jsonl').write_text(json.dumps({'id': thread, 'thread_name': 'test'}) + '\n')
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True), \
                     patch('cosync_direct_restore.indexer._index_profile', side_effect=index), \
+                    patch('cosync_direct_restore.indexer._validate_projection_schema'), \
                     patch('cosync_direct_restore.indexer._reset_profile_projection'):
                 with self.assertRaises(ns.SyncError):
                     DirectReceiver(**args)._receive()
@@ -463,7 +470,7 @@ class DirectRestoreTests(unittest.TestCase):
                 json.dumps({'id': identity, 'thread_name': 'test'}) + '\n' for identity in identities))
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
             args = dict(source=source, titles=titles, graph=graph, profile=profile, backup_root=backups,
                 key=b'k' * 32, mappings=[('/source/Nexus', str(project))], codex=Path(sys.executable),
@@ -473,7 +480,7 @@ class DirectRestoreTests(unittest.TestCase):
                 calls.append(identity)
                 if len(calls) == 2:
                     raise ns.SyncError('synthetic interruption')
-                with sqlite3.connect(profile / 'state_5.sqlite') as db:
+                with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                     db.execute('INSERT INTO threads VALUES (?, 0)', (identity,))
             receiver = DirectReceiver(**args)
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True), \
@@ -487,7 +494,7 @@ class DirectRestoreTests(unittest.TestCase):
                     patch('cosync_direct_restore.indexer._index_profile', side_effect=index):
                 self.assertEqual(resumed._receive(), 2)
             self.assertEqual(calls, [identities[0], identities[1], identities[1]])
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 self.assertEqual({row[0] for row in db.execute('SELECT id FROM threads')}, set(identities))
 
     def test_multipage_source_with_external_page_reference_is_deferred(self):
@@ -577,7 +584,7 @@ class DirectRestoreTests(unittest.TestCase):
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1',
                 'edges': [{'parent': archived, 'child': child, 'status': 'closed'}],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?, 1)', (archived,))
             receiver = DirectReceiver(source=source, titles=titles, graph=graph, profile=profile,
@@ -589,7 +596,7 @@ class DirectRestoreTests(unittest.TestCase):
             self.assertEqual(indexer.call_args.args[1], other)
             self.assertEqual(protected_path.read_bytes(), before)
             self.assertFalse((local / f'rollout-2026-01-01T00-00-00-{child}.jsonl').exists())
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 self.assertEqual(db.execute('SELECT archived FROM threads WHERE id=?', (archived,)).fetchone(), (1,))
 
     def test_existing_archived_history_is_not_made_active(self):
@@ -637,7 +644,7 @@ class DirectRestoreTests(unittest.TestCase):
                 'omitted_missing': 0, 'omitted_archived': 0}))
             with (titles / 'session_index.jsonl').open('a') as stream:
                 stream.write(json.dumps({'id': new_thread, 'thread_name': 'new'}) + '\n')
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?, 1)', (thread,))
             receiver = DirectReceiver(source=source, titles=titles, graph=graph, profile=profile,
@@ -673,7 +680,7 @@ class DirectRestoreTests(unittest.TestCase):
             (titles / 'session_index.jsonl').write_text(json.dumps({'id': thread, 'thread_name': 'test'}) + '\n')
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
             receiver = DirectReceiver(source=source, titles=titles, graph=graph, profile=profile,
                 backup_root=backups, key=b'k' * 32, mappings=[('/source/Nexus', str(project))],
@@ -697,12 +704,12 @@ class DirectRestoreTests(unittest.TestCase):
                 self.assertEqual(poll(2)['state'], 'PENDING')
             self.assertFalse((profile / 'sessions').exists())
             graph_path.write_bytes(empty_graph)
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('INSERT INTO threads VALUES (?, 0)', (thread,))
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True):
                 self.assertEqual(poll(3)['state'], 'PENDING')
             self.assertFalse((backups / 'latest').exists())
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('DELETE FROM threads WHERE id=?', (thread,))
             real_link = os.link
             def link_then_interrupt(*args, **kwargs):
@@ -720,14 +727,14 @@ class DirectRestoreTests(unittest.TestCase):
             self.assertEqual(interrupted.read_bytes(), written + b'local change')
             interrupted.write_bytes(written)
             unrelated = '019b0000-0000-7000-8000-000000000099'
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('INSERT INTO threads VALUES (?, 0)', (unrelated,))
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True):
                 self.assertIsNone(receiver._receive())
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 self.assertIsNotNone(db.execute('SELECT id FROM threads WHERE id=?', (unrelated,)).fetchone())
-            with sqlite3.connect(backups / 'latest' / 'state_5.sqlite') as saved:
-                with sqlite3.connect(profile / 'state_5.sqlite') as live:
+            with closing(sqlite3.connect(backups / 'latest' / 'state_5.sqlite')) as saved, saved:
+                with closing(sqlite3.connect(profile / 'state_5.sqlite')) as live, live:
                     saved.backup(live)
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True), \
                     patch('cosync_direct_restore.indexer._index_profile') as indexed:
@@ -799,13 +806,14 @@ class DirectRestoreTests(unittest.TestCase):
             with history.open('a') as stream:
                 stream.write(json.dumps({'timestamp': '2026-01-01T00:00:01.000Z', 'type': 'event_msg',
                     'ordinal': 1, 'payload': {'type': 'agent_message', 'message': 'different remote continuation'}}) + '\n')
-            with sqlite3.connect(profile / 'thread_history_1.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'thread_history_1.sqlite')) as db, db:
                 db.execute('CREATE TABLE example (id INTEGER)')
             conflicting = DirectReceiver(source=source, titles=titles, graph=graph, profile=profile,
                 backup_root=backups, key=b'k' * 32, mappings=[('/source/Nexus', str(project))],
                 codex=Path(sys.executable), folder_ids=('sessions', 'titles', 'graph'), peer_id='vps', quiet_seconds=0)
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True), \
                     patch('cosync_direct_restore.indexer._index_profile') as indexed_update, \
+                    patch('cosync_direct_restore.indexer._validate_projection_schema'), \
                     patch('cosync_direct_restore.indexer._reset_profile_projection') as reset_projection:
                 self.assertEqual(conflicting._receive(), 1)
             indexed_update.assert_called_once()
@@ -892,7 +900,7 @@ class DirectRestoreTests(unittest.TestCase):
             self.assertTrue(status['restore_event']['indexed'])
             self.assertEqual(status['restore_event']['changed_chats'], 1)
             self.assertEqual(status['missing_path_chats'], 1)
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 row = db.execute('SELECT archived FROM threads WHERE id=?', (thread,)).fetchone()
             self.assertEqual(row, (0,))
             self.assertEqual(receiver.path_warning_count, 1)
@@ -948,7 +956,7 @@ class DirectRestoreTests(unittest.TestCase):
                 codex=Path(codex), folder_ids=('sessions', 'titles', 'graph'), peer_id='vps', quiet_seconds=0)
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True):
                 self.assertEqual(with_graph._receive(), 2)
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 self.assertEqual(db.execute('SELECT parent_thread_id, status FROM thread_spawn_edges WHERE child_thread_id=?',
                                             (child,)).fetchone(), (thread, 'closed'))
             graph_record = json.loads(journal.read_text())

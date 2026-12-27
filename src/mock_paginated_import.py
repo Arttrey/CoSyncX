@@ -25,118 +25,187 @@ import mock_journal
 import nexus_sync as ns
 
 
+def _check_elements(part, text):
+    elements = part.get('text_elements', part.get('textElements'))
+    if elements is None or elements == []:
+        return
+    if not isinstance(elements, list) or not isinstance(text, str):
+        raise ns.SyncError('Invalid text elements')
+    raw = text.encode('utf-8')
+    for item in elements:
+        bounds = item.get('byte_range',item.get('byteRange')) if isinstance(item,dict) else None
+        if not isinstance(bounds,dict):
+            raise ns.SyncError('Unknown text element')
+        start,end = bounds.get('start'),bounds.get('end')
+        if (type(start) is not int or type(end) is not int or not 0 <= start <= end <= len(raw)
+                or any(i < len(raw) and raw[i] & 0xc0 == 0x80 for i in (start,end))):
+            raise ns.SyncError('Invalid text range')
+
+
 def _text_tag(role: str, text: str) -> str:
     return role + ':' + hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
-def _expected_visible_messages(path: Path, *, subagent: bool = False) -> Counter:
-    """Compare message hashes, never print or persist the message text."""
-    responses, events, completed = Counter(), Counter(), Counter()
-    start_ordinal = None
+class _VisibleMessages:
+    """Collect tags once, whether reading a rollout or making a stable copy."""
+    def __init__(self, subagent=False, *, ordered=False):
+        self.subagent = subagent
+        self.responses, self.events, self.completed = Counter(), Counter(), Counter()
+        self.start_ordinal = None
+        self.order = hashlib.sha256() if ordered else None
+        self.number = -1
+        self.visible_count = 0
+        self.stream = None
+        self.mixed = False
+        self.prefix = []
+
+    def add(self, row, length):
+        if length > lineage.MAX_RECORD_BYTES:
+            raise ns.SyncError('Mock record is too large')
+        self.number += 1
+        number = self.number
+        responses, events, completed = self.responses, self.events, self.completed
+        payload = row.get('payload') if isinstance(row, dict) else None
+        if not isinstance(payload, dict):
+            return
+        if number == 0 and self.subagent:
+            self.start_ordinal = payload.get('subagent_history_start_ordinal')
+            # Some standalone subagent rollouts have no inherited-history
+            # boundary. Compare their actual records from the beginning;
+            # the Codex response still has to contain the expected items.
+            if self.start_ordinal is None:
+                self.start_ordinal = 0
+            if type(self.start_ordinal) is not int or self.start_ordinal < 0:
+                raise ns.SyncError('Mock subagent history boundary is unavailable')
+        if self.subagent and number > 0:
+            if type(row.get('ordinal')) is not int:
+                raise ns.SyncError('Mock subagent ordinal is unavailable')
+            if row['ordinal'] < self.start_ordinal:
+                return
+        kind = payload.get('type')
+        if row.get('type') == 'response_item' and kind == 'message' and payload.get('role') == 'user':
+            parts = payload.get('content')
+            if not isinstance(parts, list):
+                raise ns.SyncError('Unsupported mock user content')
+            texts = []
+            for part in parts:
+                if not isinstance(part, dict):
+                    raise ns.SyncError('Unsupported mock user content')
+                if part.get('type') == 'input_text' and isinstance(part.get('text'), str):
+                    texts.append(part['text'])
+                elif (part.get('type') == 'input_image' and isinstance(part.get('image_url'), str)
+                      and part['image_url'].startswith('data:')):
+                    self._record(responses, _text_tag('image', part['image_url']))
+                else:
+                    raise ns.SyncError('Unsupported mock user content')
+            self._record(responses, _text_tag('user', ''.join(texts)))
+        elif row.get('type') == 'response_item' and kind == 'message' and payload.get('role') == 'assistant':
+            parts = payload.get('content')
+            if not isinstance(parts, list) or any(not isinstance(part, dict) or part.get('type') != 'output_text'
+                                                  or not isinstance(part.get('text'), str) for part in parts):
+                raise ns.SyncError('Unsupported mock assistant content')
+            self._record(responses, _text_tag('assistant', ''.join(part['text'] for part in parts)))
+        elif row.get('type') == 'event_msg' and kind == 'user_message':
+            _check_elements(payload, payload.get('message'))
+            images = payload.get('images') or []
+            if not isinstance(images, list) or any(not isinstance(image, str) or not image.startswith('data:') for image in images):
+                raise ns.SyncError('Unsupported mock user attachments')
+            for image in images:
+                self._record(events, _text_tag('image', image))
+            local_images = payload.get('local_images') or []
+            if not isinstance(local_images, list) or any(not isinstance(image, str) for image in local_images):
+                raise ns.SyncError('Unsupported mock user attachments')
+            for image in local_images:
+                self._record(events, _text_tag('local_image', image))
+            if isinstance(payload.get('message'), str):
+                self._record(events, _text_tag('user', payload['message']))
+        elif row.get('type') == 'event_msg' and kind == 'agent_message' and isinstance(payload.get('message'), str):
+            self._record(events, _text_tag('assistant', payload['message']))
+        elif row.get('type') == 'event_msg' and kind == 'item_completed':
+            item = payload.get('item')
+            if not isinstance(item, dict) or item.get('type') not in ('UserMessage', 'AgentMessage'):
+                return
+            role = 'user' if item['type'] == 'UserMessage' else 'assistant'
+            expected_type = 'text' if role == 'user' else 'Text'
+            parts = item.get('content')
+            if not isinstance(parts, list):
+                raise ns.SyncError('Unsupported mock completed message')
+            texts = []
+            for part in parts:
+                if not isinstance(part, dict):
+                    raise ns.SyncError('Unsupported mock completed message')
+                if part.get('type') == expected_type and isinstance(part.get('text'), str):
+                    _check_elements(part, part['text'])
+                    texts.append(part['text'])
+                elif (role == 'user' and part.get('type') == 'image' and isinstance(part.get('image_url'), str)
+                      and part['image_url'].startswith('data:')):
+                    self._record(completed, _text_tag('image', part['image_url']))
+                elif role == 'user' and part.get('type') == 'local_image' and isinstance(part.get('path'), str):
+                    self._record(completed, _text_tag('local_image', part['path']))
+                else:
+                    raise ns.SyncError('Unsupported mock completed message')
+            self._record(completed, _text_tag(role, ''.join(texts)))
+
+    def _record(self, counts, tag):
+        if self.order is None:
+            counts[tag] += 1
+            return
+        # Ordered comparisons need only a digest and count for one stream.
+        # Mixed formats need the full multiplicity calculation from a stable file.
+        if self.stream is None:
+            self.stream = counts
+        elif not self.mixed and self.stream is not counts:
+            self.mixed = True
+            if self.prefix is not None:
+                self.stream.update(self.prefix)
+                self.prefix.clear()
+        if self.mixed and self.prefix is not None:
+            counts[tag] += 1
+        elif self.prefix is not None:
+            # Most multi-format rollouts switch streams near the first message.
+            if len(self.prefix) < 128:
+                self.prefix.append(tag)
+            else:
+                self.prefix = None
+        self.order.update(tag.encode('ascii'))
+        if tag.startswith(('user:', 'assistant:')) and not (
+                self.subagent and counts is self.responses and tag.startswith('user:')):
+            self.visible_count += 1
+
+    def expected(self):
+        if self.order is not None and (not self.mixed or self.prefix is None):
+            raise ValueError('Summary requires a stable source')
+        # Completed items take priority over model-only responses. For each
+        # tag take the largest multiplicity across the applicable sources.
+        # Finalize in place. Do not retain duplicate tables for large histories.
+        result = self.events
+        if self.completed:
+            result |= self.completed
+        roles = {tag.partition(':')[0] for tag in self.completed}
+        if 'user' in roles:
+            roles.update(('image', 'local_image'))
+        if self.subagent:
+            roles.update(('user', 'image', 'local_image'))
+        if not roles and not result:
+            return self.responses
+        for tag, count in self.responses.items():
+            if tag.partition(':')[0] not in roles and count > result[tag]:
+                result[tag] = count
+        return result
+
+
+def _expected_visible_messages(path: Path, *, subagent: bool = False, ordered=False):
+    messages = _VisibleMessages(subagent, ordered=ordered)
     with path.open('rb') as stream:
-        number = -1
         while line := stream.readline(lineage.MAX_RECORD_BYTES + 1):
-            number += 1
             if len(line) > lineage.MAX_RECORD_BYTES:
                 raise ns.SyncError('Mock record is too large')
             if not line.endswith(b'\n'):
                 raise ns.SyncError('Incomplete mock record')
-            row = json.loads(line)
-            payload = row.get('payload') if isinstance(row, dict) else None
-            if not isinstance(payload, dict):
-                continue
-            if number == 0 and subagent:
-                start_ordinal = payload.get('subagent_history_start_ordinal')
-                # Some standalone subagent rollouts have no inherited-history
-                # boundary. Compare their actual records from the beginning;
-                # the Codex response still has to contain the expected items.
-                if start_ordinal is None:
-                    start_ordinal = 0
-                if type(start_ordinal) is not int or start_ordinal < 0:
-                    raise ns.SyncError('Mock subagent history boundary is unavailable')
-            if subagent and number > 0:
-                if type(row.get('ordinal')) is not int:
-                    raise ns.SyncError('Mock subagent ordinal is unavailable')
-                if row['ordinal'] < start_ordinal:
-                    continue
-            kind = payload.get('type')
-            if row.get('type') == 'response_item' and kind == 'message' and payload.get('role') == 'user':
-                parts = payload.get('content')
-                if not isinstance(parts, list):
-                    raise ns.SyncError('Unsupported mock user content')
-                texts = []
-                for part in parts:
-                    if not isinstance(part, dict):
-                        raise ns.SyncError('Unsupported mock user content')
-                    if part.get('type') == 'input_text' and isinstance(part.get('text'), str):
-                        texts.append(part['text'])
-                    elif (part.get('type') == 'input_image' and isinstance(part.get('image_url'), str)
-                          and part['image_url'].startswith('data:')):
-                        responses[_text_tag('image', part['image_url'])] += 1
-                    else:
-                        raise ns.SyncError('Unsupported mock user content')
-                responses[_text_tag('user', ''.join(texts))] += 1
-            elif row.get('type') == 'response_item' and kind == 'message' and payload.get('role') == 'assistant':
-                parts = payload.get('content')
-                if not isinstance(parts, list) or any(not isinstance(part, dict) or part.get('type') != 'output_text'
-                                                      or not isinstance(part.get('text'), str) for part in parts):
-                    raise ns.SyncError('Unsupported mock assistant content')
-                responses[_text_tag('assistant', ''.join(part['text'] for part in parts))] += 1
-            elif row.get('type') == 'event_msg' and kind == 'user_message':
-                if payload.get('text_elements'):
-                    raise ns.SyncError('Unsupported mock user attachments')
-                images = payload.get('images') or []
-                if not isinstance(images, list) or any(not isinstance(image, str) or not image.startswith('data:') for image in images):
-                    raise ns.SyncError('Unsupported mock user attachments')
-                for image in images:
-                    events[_text_tag('image', image)] += 1
-                local_images = payload.get('local_images') or []
-                if not isinstance(local_images, list) or any(not isinstance(image, str) for image in local_images):
-                    raise ns.SyncError('Unsupported mock user attachments')
-                for image in local_images:
-                    events[_text_tag('local_image', image)] += 1
-                if isinstance(payload.get('message'), str):
-                    events[_text_tag('user', payload['message'])] += 1
-            elif row.get('type') == 'event_msg' and kind == 'agent_message' and isinstance(payload.get('message'), str):
-                events[_text_tag('assistant', payload['message'])] += 1
-            elif row.get('type') == 'event_msg' and kind == 'item_completed':
-                item = payload.get('item')
-                if not isinstance(item, dict) or item.get('type') not in ('UserMessage', 'AgentMessage'):
-                    continue
-                role = 'user' if item['type'] == 'UserMessage' else 'assistant'
-                expected_type = 'text' if role == 'user' else 'Text'
-                parts = item.get('content')
-                if not isinstance(parts, list):
-                    raise ns.SyncError('Unsupported mock completed message')
-                texts = []
-                for part in parts:
-                    if not isinstance(part, dict):
-                        raise ns.SyncError('Unsupported mock completed message')
-                    if part.get('type') == expected_type and isinstance(part.get('text'), str) and not part.get('text_elements'):
-                        texts.append(part['text'])
-                    elif (role == 'user' and part.get('type') == 'image' and isinstance(part.get('image_url'), str)
-                          and part['image_url'].startswith('data:')):
-                        completed[_text_tag('image', part['image_url'])] += 1
-                    elif role == 'user' and part.get('type') == 'local_image' and isinstance(part.get('path'), str):
-                        completed[_text_tag('local_image', part['path'])] += 1
-                    else:
-                        raise ns.SyncError('Unsupported mock completed message')
-                completed[_text_tag(role, ''.join(texts))] += 1
-    # Paginated rollouts can contain model-only user input that never appears
-    # in the UI. Completed message items are the visible conversation; older
-    # histories without them fall back to response/event records.
-    expected = Counter()
-    for role in ('user', 'assistant', 'image', 'local_image'):
-        prefix = role + ':'
-        completed_role = Counter({key: value for key, value in completed.items() if key.startswith(prefix)})
-        response_role = Counter({key: value for key, value in responses.items() if key.startswith(prefix)})
-        event_role = Counter({key: value for key, value in events.items() if key.startswith(prefix)})
-        has_completed_user = any(key.startswith('user:') for key in completed)
-        if completed_role or (role in ('image', 'local_image') and has_completed_user):
-            expected.update(completed_role | event_role)
-        elif not (subagent and role in ('user', 'image', 'local_image')):
-            expected.update(completed_role | event_role | response_role)
-    return expected
+            messages.add(json.loads(line.decode('utf-8')), len(line))
+    if ordered:
+        return messages
+    return messages.expected()
 
 
 def prepare_flattened_mock(source: Path, destination: Path, thread_id: str,
@@ -357,7 +426,7 @@ def update_thread(source: Path, profile: Path, shared: Path, backup_root: Path, 
                 recovery = {'version': 1, 'thread': thread_id, 'operations': operations,
                             'backup_manifest_digest': ns._digest(latest / 'manifest.json')}
                 recovery['authentication'] = ns._manifest_tag(recovery, key)
-                fd = os.open(journal, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                fd = os.open(journal, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
                 with os.fdopen(fd, 'w', encoding='utf-8') as stream:
                     json.dump(recovery, stream, sort_keys=True)
                     stream.flush()
@@ -480,7 +549,10 @@ def _validate_projection_schema(db):
     if tables != set(expected) | {'_sqlx_migrations'}:
         raise ns.SyncError('Unknown mock projection tables')
     migrations = list(db.execute('SELECT version, success FROM _sqlx_migrations ORDER BY version'))
-    if migrations != [(number, 1) for number in range(1, 9)]:
+    if migrations == [(number, 1) for number in range(1, 12)]:
+        expected['thread_turns'].add('client_turn_id')
+        expected['thread_history_projection_state'].update(('items_revision', 'items_revision_byte_offset'))
+    elif migrations != [(number, 1) for number in range(1, 9)]:
         raise ns.SyncError('Unknown mock projection migrations')
     for table, columns in expected.items():
         if {row[1] for row in db.execute('PRAGMA table_info(' + table + ')')} != columns:
@@ -567,8 +639,10 @@ def _index_profile(profile: Path, thread_id: str, executable: Path, *, title: st
     env = {name: value for name, value in os.environ.items()
            if name not in ('CODEX_HOME', 'OPENAI_API_KEY', 'OPENAI_ADMIN_KEY', 'CHATGPT_ACCESS_TOKEN')}
     env['CODEX_HOME'] = str(profile)
+    env['COSYNCX_INDEXER'] = '1'
     process = subprocess.Popen([str(executable), 'app-server', '--listen', 'stdio://'],
-                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     output = queue.Queue()
     def pump():
         try:
@@ -642,7 +716,8 @@ def _index_profile(profile: Path, thread_id: str, executable: Path, *, title: st
                     for part in parts:
                         if not isinstance(part, dict):
                             raise ns.SyncError('Unsupported indexed mock user content')
-                        if part.get('type') == 'text' and isinstance(part.get('text'), str) and not part.get('text_elements'):
+                        if part.get('type') == 'text' and isinstance(part.get('text'), str):
+                            _check_elements(part, part['text'])
                             texts.append(part['text'])
                         elif (part.get('type') == 'image' and isinstance(part.get('url'), str)
                               and part['url'].startswith('data:')):
@@ -679,7 +754,7 @@ def _index_profile(profile: Path, thread_id: str, executable: Path, *, title: st
                 if isinstance(item, dict) and item.get('id') == thread_id:
                     if title is not None and item.get('name') != title:
                         raise ns.SyncError('Mock title was not indexed')
-                    if item.get('cwd') != leaf['cwd']:
+                    if not item.get('cwd') or not Path(item['cwd']).samefile(leaf['cwd']):
                         raise ns.SyncError('Mock workspace was not indexed')
                     verified = True
                     return
@@ -732,7 +807,7 @@ def replace_mock_titles(profile: Path, shared: Path, backup_root: Path, key: byt
         raise ns.SyncError('Mock title state is unavailable')
     with mock._mock_thread_lock(profile, next(iter(titles))):
         backup.replace_latest(profile, backup_root, backup_names)
-        fd = os.open(journal, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = os.open(journal, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as stream:
             json.dump({'version': 1, 'threads': sorted(titles)}, stream)
             stream.flush()

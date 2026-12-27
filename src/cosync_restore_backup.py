@@ -1,7 +1,7 @@
 """Create a verified single-generation backup for a guarded restore.
 
 The caller must exclude concurrent writers before invoking this module. This
-module does not restore data, start services or inspect a real Codex profile.
+module can rehearse recovery into a new directory without replacing a profile.
 """
 from __future__ import annotations
 
@@ -11,11 +11,25 @@ import os
 from pathlib import Path, PurePosixPath
 import shutil
 import sqlite3
+from contextlib import closing
 import tempfile
 
 
 class BackupError(Exception):
     pass
+
+
+def _rename(source, target):
+    # Short-lived open handles can block directory moves on Windows.
+    import time
+    for attempt in range(5):
+        try:
+            return os.rename(source, target)
+        except OSError as exc:
+            if (os.name != 'nt' or getattr(exc, 'winerror', None) not in (5, 32, 33)
+                    or attempt == 4 or target.exists()):
+                raise
+            time.sleep(0.02 * (2 ** attempt))
 
 
 def _digest(path: Path) -> str:
@@ -42,6 +56,54 @@ def _resolve_file(root: Path, name: str) -> Path:
     return current
 
 
+def _verify_generation(folder):
+    if folder.resolve(strict=True) != folder or not folder.is_dir():
+        raise BackupError('Invalid backup generation')
+    path = _resolve_file(folder, 'manifest.json')
+    try:
+        record = json.loads(path.read_bytes())
+    except ValueError as exc:
+        raise BackupError('Invalid backup manifest') from exc
+    if (not isinstance(record,dict) or record.get('version') != 1
+            or not isinstance(record.get('files'),dict) or not record['files']):
+        raise BackupError('Invalid backup manifest')
+    for name,digest in record['files'].items():
+        if name == 'manifest.json' or _digest(_resolve_file(folder,name)) != digest:
+            raise BackupError('Interrupted backup failed verification')
+
+    return record['files']
+
+
+def restore_copy(folder: Path, destination: Path) -> Path:
+    """Verify a selected generation and copy only listed files to a fresh directory."""
+    if (not folder.is_absolute() or not destination.is_absolute()
+            or destination.exists() or destination.is_symlink()
+            or destination.resolve() != destination or folder in destination.parents):
+        raise BackupError('Recovery requires a new, separate directory')
+    files = _verify_generation(folder)
+    with tempfile.TemporaryDirectory(dir=destination.parent,prefix='.verify-') as tmp:
+        stage = Path(tmp)
+        for name,digest in files.items():
+            source = _resolve_file(folder,name)
+            target = stage / name
+            target.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+            with source.open('rb') as src, target.open('xb') as dst:
+                shutil.copyfileobj(src,dst)
+            os.chmod(target,0o600)
+            if _digest(target) != digest:
+                raise BackupError('Recovery copy changed')
+            if target.suffix == '.sqlite':
+                with closing(sqlite3.connect(target.as_uri()+'?mode=ro&immutable=1',uri=True)) as db:
+                    if db.execute('pragma integrity_check').fetchall() != [('ok',)]:
+                        raise BackupError('Invalid recovery database')
+        if _verify_generation(folder) != files:
+            raise BackupError('Generation changed during recovery')
+        destination.mkdir(mode=0o700,exist_ok=False)
+        for path in stage.iterdir():
+            path.rename(destination/path.name)
+    return destination
+
+
 def replace_latest(profile: Path, backup_root: Path, names: list[str], *, pre_commit=None) -> Path:
     """Replace latest only after every new file is copied and verified.
 
@@ -58,6 +120,14 @@ def replace_latest(profile: Path, backup_root: Path, names: list[str], *, pre_co
         raise BackupError('Invalid backup selection')
     latest = backup_root / 'latest'
     previous = backup_root / '.previous'
+    if previous.exists() and not previous.is_symlink() and not latest.is_symlink():
+        _verify_generation(previous)
+        if latest.exists():
+            _verify_generation(latest)
+            # Preserve both generations after interruption until reviewed.
+            _rename(previous, backup_root / ('.recovered-' + os.urandom(8).hex()))
+        else:
+            _rename(previous, latest)
     if latest.is_symlink() or previous.exists() or previous.is_symlink():
         raise BackupError('Previous backup transaction needs review')
     if latest.exists() and not latest.is_dir():
@@ -72,7 +142,7 @@ def replace_latest(profile: Path, backup_root: Path, names: list[str], *, pre_co
             target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             before = source.stat()
             if source.suffix == '.sqlite':
-                with sqlite3.connect(source.as_uri() + '?mode=ro', uri=True) as src, sqlite3.connect(target) as dst:
+                with closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True)) as src, closing(sqlite3.connect(target)) as dst:
                     src.backup(dst)
                     if dst.execute('PRAGMA quick_check').fetchone() != ('ok',):
                         raise BackupError('Database integrity check failed')
@@ -103,13 +173,13 @@ def replace_latest(profile: Path, backup_root: Path, names: list[str], *, pre_co
             if manifest_path.is_symlink() or manifest_path.read_text(encoding='utf-8') != manifest_text:
                 raise BackupError('Backup manifest changed during final verification')
         if latest.exists():
-            os.rename(latest, previous)
+            _rename(latest, previous)
             moved = True
         try:
-            os.rename(stage, latest)
+            _rename(stage, latest)
         except OSError:
             if moved:
-                os.rename(previous, latest)
+                _rename(previous, latest)
             raise
         if moved:
             shutil.rmtree(previous)

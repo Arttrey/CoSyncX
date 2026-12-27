@@ -52,6 +52,22 @@ def _graph_ready(config):
 
 
 def _add_discovered_file(source, exchange, relative, state):
+    if os.name == 'nt':
+        from contextlib import ExitStack
+        from cosync_winlocks import _pin
+        if relative.is_absolute() or '..' in relative.parts or relative.name != source.name:
+            raise ns.SyncError('Invalid discovery path')
+        with ExitStack() as stack, tempfile.TemporaryDirectory(prefix='.new-chat-', dir=state) as tmp:
+            directory = exchange
+            _pin(stack,directory)
+            for part in relative.parts[:-1]:
+                directory = directory / part
+                directory.mkdir(exist_ok=True)
+                _pin(stack,directory)
+            snapshot = Path(tmp)/source.name
+            ns._copy_stable_chat(source,snapshot)
+            os.link(snapshot,directory/source.name)
+        return
     if not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY'):
         raise ns.SyncError('Safe discovery is unavailable on this platform')
     opened = []

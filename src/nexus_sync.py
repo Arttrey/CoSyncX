@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextvars import ContextVar
 import base64
 import copy
 from concurrent.futures import ThreadPoolExecutor
@@ -33,6 +34,21 @@ MAX_CHAT_BYTES = 16 * 1024 * 1024
 
 class SyncError(Exception):
     pass
+
+
+def _move_staged(source, destination):
+    # Windows can refuse directory renames briefly after extracting files.
+    # Only retry inside fresh output directories. Never overwrite a racing file.
+    if os.name != 'nt':
+        return os.replace(source, destination)
+    for delay in (0.02, 0.05, 0.1, 0.2, 0):
+        try:
+            return os.rename(source, destination)
+        except PermissionError as exc:
+            if (not delay or getattr(exc, 'winerror', None) not in (5, 32, 33)
+                    or destination.exists() or destination.is_symlink() or not source.is_dir()):
+                raise
+            time.sleep(delay)
 
 
 class UnsupportedHistoryError(SyncError):
@@ -123,6 +139,8 @@ def map_path(source_root: str, target_root: str, value: str) -> str:
         if not isinstance(text, str) or any(ord(char) < 32 or ord(char) == 127 for char in text):
             raise SyncError('Путь содержит недопустимые символы')
         if re.match(r'^[A-Za-z]:[\\/]', text) or text.startswith('\\\\'):
+            if text.startswith('\\\\?\\') and re.match(r'^[A-Za-z]:[\\/]', text[4:]):
+                text = text[4:]
             obj = PureWindowsPath(text)
         else:
             obj = PurePosixPath(text)
@@ -374,7 +392,7 @@ def snapshot(codex: Path, shared: Path, machine: str, key: bytes, *, omitted_tok
         manifest['authentication'] = _manifest_tag(manifest, key)
         _write_json(stage / 'manifest.json', manifest)
         destination = parent / identity
-        os.replace(stage, destination)
+        _move_staged(stage, destination)
     if omitted_tokens is not None:
         omitted_tokens.extend(local_omissions)
     return destination
@@ -600,7 +618,7 @@ def extract(snapshot_dir: Path, destination: Path, key: bytes) -> int:
         destination.mkdir(mode=0o700)
         try:
             for child in stage.iterdir():
-                os.replace(child, destination / child.name)
+                _move_staged(child, destination / child.name)
         except BaseException:
             # A partial quarantine is kept, rather than deleting anything that
             # could have been added by another process.
@@ -637,6 +655,10 @@ def acknowledge(snapshot_dir: Path, shared: Path, receiver: str, key: bytes) -> 
     return result
 
 
+# Only the plugin enables per-rollout isolation. Legacy callers remain strict.
+_catalog_issues = ContextVar('catalog_issues', default=None)
+
+
 def _chat_catalog(root: Path, *, include_unsupported: bool = False) -> dict[str, list[dict]]:
     root = root.resolve(strict=True)
     catalogue: dict[str, list[dict]] = {}
@@ -671,8 +693,16 @@ def _chat_catalog(root: Path, *, include_unsupported: bool = False) -> dict[str,
                                                             'history_base': payload.get('history_base'),
                                                             'parent_thread_id': payload.get('parent_thread_id'),
                                                             'thread_source': payload.get('thread_source')})
-            except (ValueError, UnicodeError) as exc:
-                raise SyncError('Неподдерживаемые метаданные чата; сравнение остановлено') from exc
+            except (ValueError, SyncError) as exc:
+                issues = _catalog_issues.get()
+                if issues is None or not include_unsupported:
+                    if isinstance(exc, SyncError):
+                        raise
+                    raise SyncError('Неподдерживаемые метаданные чата; сравнение остановлено') from exc
+                ids = re.findall(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',path.name.lower())
+                for key in ids or ['unknown']:
+                    issues[key] = 'INVALID_HEADER'
+                continue
     return catalogue
 
 
@@ -1066,7 +1096,7 @@ def prepare_chats(incoming: Path, destination: Path, source_root: str, target_ro
                 (stage / 'session_index.jsonl').write_text(output, encoding='utf-8')
         destination.mkdir(mode=0o700)
         for child in stage.iterdir():
-            os.replace(child, destination / child.name)
+            _move_staged(child, destination / child.name)
     return len(catalog)
 
 
@@ -1994,7 +2024,7 @@ def prepare_received_once(cfg: dict, key: bytes) -> int:
                     # interruption for inspection, never replace another run.
                     destination.mkdir(mode=0o700)
                     for child in prepared.iterdir():
-                        os.replace(child, destination / child.name)
+                        _move_staged(child, destination / child.name)
                     with (destination / 'prepared.json').open('x', encoding='utf-8') as marker:
                         json.dump(metadata, marker, ensure_ascii=False, sort_keys=True)
                         marker.write('\n')
@@ -2069,7 +2099,7 @@ def plan_prepared(cfg: dict, key: bytes) -> dict:
     return {'applied': False, 'prepared_files_verified': verified, 'snapshots': snapshots}
 
 
-def _copy_stable_chat(source: Path, destination: Path) -> None:
+def _copy_stable_chat(source: Path, destination: Path, *, observe=None) -> str:
     """Copy complete JSONL into a private preview and refuse changing input."""
     if source.is_symlink() or not source.is_file():
         raise SyncError('Исходный файл чата недоступен')
@@ -2081,17 +2111,20 @@ def _copy_stable_chat(source: Path, destination: Path) -> None:
             if not line.endswith(b'\n'):
                 raise SyncError('История содержит незавершённую запись')
             try:
-                record = json.loads(line)
+                record = json.loads(line.decode('utf-8'))
             except (ValueError, UnicodeError) as exc:
                 raise SyncError('История содержит некорректную запись') from exc
             if not isinstance(record, dict):
                 raise SyncError('История содержит некорректную запись')
+            if observe is not None:
+                observe(record, len(line))
             digest.update(line)
             out.write(line)
     after = source.stat()
     if ((before.st_size, before.st_mtime_ns, before.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ino)
             or _digest(source) != digest.hexdigest()):
         raise SyncError('История изменилась во время копирования')
+    return digest.hexdigest()
 
 
 def preview_merge(cfg: dict, key: bytes, peer: str, snapshot_id: str, destination: Path) -> dict:
@@ -2180,7 +2213,7 @@ def preview_merge(cfg: dict, key: bytes, peer: str, snapshot_id: str, destinatio
         _write_json(stage / 'preview.json', report)
         destination.mkdir(mode=0o700)
         for child in sorted(stage.iterdir(), key=lambda path: path.name == 'preview.json'):
-            os.replace(child, destination / child.name)
+            _move_staged(child, destination / child.name)
     return report
 
 

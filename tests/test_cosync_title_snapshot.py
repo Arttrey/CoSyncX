@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -19,7 +20,7 @@ class TitleSnapshotTests(unittest.TestCase):
         (self.profile / 'sessions').mkdir()
         self.ids = [f'019b0000-0000-7000-8000-{n:012d}' for n in range(1, 5)]
         self.database = self.profile / 'state_5.sqlite'
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER)')
             db.executemany('INSERT INTO threads VALUES (?,?)',
                            [(self.ids[0], 0), (self.ids[1], 1), (self.ids[2], 0)])
@@ -34,7 +35,7 @@ class TitleSnapshotTests(unittest.TestCase):
         self.assertEqual(write_active_titles(self.profile, self.target), 1)
         rows = [json.loads(line) for line in self.target.read_text().splitlines()]
         self.assertEqual([row['id'] for row in rows], [self.ids[0]])
-        with sqlite3.connect(self.database) as db:
+        with closing(sqlite3.connect(self.database)) as db, db:
             db.execute('UPDATE threads SET archived=1 WHERE id=?', (self.ids[0],))
         self.assertEqual(write_active_titles(self.profile, self.target), 0)
         self.assertEqual(self.target.read_bytes(), b'')
@@ -48,7 +49,12 @@ class TitleSnapshotTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), previous)
 
     def test_rejects_session_symlink_and_profile_destination(self):
-        (self.profile / 'sessions' / 'symlink').symlink_to(self.output, target_is_directory=True)
+        try:
+            (self.profile / 'sessions' / 'symlink').symlink_to(self.output, target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink privilege unavailable')
+            raise
         with self.assertRaises(TitleSnapshotError):
             write_active_titles(self.profile, self.target)
         with self.assertRaises(TitleSnapshotError):

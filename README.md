@@ -1,11 +1,13 @@
 # CoSyncX
 
+**[CoSyncX 1.0.0-beta.4](docs/BETA_1.0_4.md)** includes the CLI, Syncthing integration and the portable Codex plugin. [Download the prerelease](https://github.com/Arttrey/CoSyncX/releases/tag/v1.0.0-beta.4) or read the [plugin guide](docs/CODEX_PLUGIN.md). Independent Linux, macOS, three-device and editor UI acceptance remain open.
+
 CoSyncX is an experimental companion for moving Codex conversation history
 between devices using Syncthing. It provides a streamlined Syncthing interface,
 a CLI, and tools to inspect and prepare encrypted chat snapshots. Device paths
 are configured locally rather than tied to a particular user or operating system.
 
-**Status: alpha.** Chat import, indexing and visibility in Cursor are not
+**Legacy desktop tools (alpha).** Chat import, indexing and visibility in Cursor are not
 verified for real profiles. Use isolated test data for restoration. Do not
 automatically modify an active Codex profile. A Syncthing folder being in sync
 does not prove that a chat is available or up to date in Codex.

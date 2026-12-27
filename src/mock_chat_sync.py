@@ -74,6 +74,10 @@ def _validate_profile(path: Path, key: bytes) -> Path:
 
 def _busy_thread_ids(profile: Path) -> set[str]:
     """Inspect existing writer locks without creating or changing lock files."""
+    if sys.platform == 'win32':
+        from cosync_winlocks import writers
+        with writers(profile, MockChatBusy) as active:
+            return active
     if sys.platform not in ('linux', 'darwin'):
         raise ns.SyncError('Writer lock inspection is unavailable')
     import fcntl
@@ -121,15 +125,20 @@ def _busy_thread_ids(profile: Path) -> set[str]:
 
 @contextmanager
 def _mock_thread_lock(profile: Path, thread_id: str, *, ignore_busy: frozenset[str] = frozenset()):
-    if sys.platform not in ('linux', 'darwin'):
-        raise ns.SyncError('Опыт с блокировкой доступен только на Linux и macOS')
-    import fcntl
     if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', thread_id):
         raise ns.SyncError('Некорректный ID чата')
     if (not isinstance(ignore_busy, (set, frozenset)) or thread_id in ignore_busy
             or any(not isinstance(value, str) or not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', value)
                    for value in ignore_busy)):
         raise ns.SyncError('Invalid ignored writer locks')
+    if sys.platform == 'win32':
+        from cosync_winlocks import writers
+        with writers(profile, MockChatBusy, thread_id, ignore_busy):
+            yield
+        return
+    if sys.platform not in ('linux', 'darwin'):
+        raise ns.SyncError('Опыт с блокировкой доступен только на Linux и macOS')
+    import fcntl
     flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
     opened = []
     root_fd = directory_fd = None

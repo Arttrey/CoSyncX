@@ -4,8 +4,21 @@ import os
 from pathlib import Path
 import re
 import stat
-import tempfile
 import time
+
+
+REASONS = frozenset('''INVALID_HEADER PAIR_CHANGED MISSING_PARENT AMBIGUOUS_HISTORY
+    MISSING_HISTORY UNSUPPORTED_FORMAT WAITING_TRANSPORT DIVERGENT_TIE RETRY
+    INVALID_MARKER SCAN_RETRY INCOMPLETE_PAIR INCOMPLETE_MESSAGE'''.split())
+
+
+def issue_counts(issues):
+    counts = {}
+    if isinstance(issues, dict):
+        for value in issues.values():
+            key = value if isinstance(value, str) and value in REASONS else 'OTHER'
+            counts[key] = counts.get(key, 0) + 1
+    return counts
 
 
 class StatusError(Exception):
@@ -45,7 +58,7 @@ def read_status(path: Path, *, mock_only: bool, max_age_ms: int | None = 90000) 
                 or value.get('mock_only') is not mock_only or type(value.get('updated_at_ms')) is not int
                 or value['updated_at_ms'] > now + 5000
                 or (max_age_ms is not None and now - value['updated_at_ms'] > max_age_ms)
-                or value.get('state') not in {'TRANSFERRING', 'CHECKING', 'RESTORING', 'PENDING', 'COMPLETE', 'ERROR'}):
+                or value.get('state') not in {'TRANSFERRING', 'CHECKING', 'RESTORING', 'PENDING', 'COMPLETE', 'SCANNED', 'ERROR'}):
             return None
         event = value.get('restore_event')
         if event is not None and not _valid_event(event, mock_only):
@@ -56,8 +69,8 @@ def read_status(path: Path, *, mock_only: bool, max_age_ms: int | None = 90000) 
 
 
 def write_status(path: Path, state: str, *, mock_only: bool, event: dict | None = None,
-                 missing_path_chats: int = 0, missing_path_report: str | None = None) -> None:
-    if (not path.is_absolute() or state not in {'TRANSFERRING', 'CHECKING', 'RESTORING', 'PENDING', 'COMPLETE', 'ERROR'}
+                 remaining_files: int | None = None, missing_path_chats: int = 0, missing_path_report: str | None = None) -> None:
+    if (not path.is_absolute() or state not in {'TRANSFERRING', 'CHECKING', 'RESTORING', 'PENDING', 'COMPLETE', 'SCANNED', 'ERROR'}
             or type(mock_only) is not bool):
         raise StatusError('Invalid status')
     if event is not None:
@@ -78,9 +91,26 @@ def write_status(path: Path, state: str, *, mock_only: bool, event: dict | None 
                   if event is not None else None)
     status = {'format': 'cosyncx-restore-status-v1', 'state': state, 'mock_only': mock_only,
               'updated_at_ms': int(time.time() * 1000), 'restore_event': safe_event}
+    if not mock_only:
+        with os.scandir(parent) as entries:
+            status['queued_chats'] = len({entry.name.split('.')[0] for entry in entries
+                if entry.name.endswith(('.pending','.running','.publish','.tie'))
+                and re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[a-z]+',entry.name)})
+    if state == 'TRANSFERRING' and type(remaining_files) is int and remaining_files >= 0:
+        status['remaining_files'] = remaining_files
+    if state in ('PENDING','ERROR'):
+        issues = parent/'issues.json'
+        try:
+            if stat.S_ISREG(issues.lstat().st_mode) and issues.stat().st_size <= 1048576:
+                status['issue_counts'] = issue_counts(json.loads(issues.read_bytes()))
+        except (OSError, ValueError, RecursionError):
+            pass
+    if (parent/'workspace.pending.json').is_file():
+        status['workspace_pending'] = True
     if missing_path_chats:
         status['missing_path_chats'] = missing_path_chats
         status['missing_path_report'] = missing_path_report
+    import tempfile
     fd, temporary = tempfile.mkstemp(prefix='.cosyncx-status-', dir=parent)
     temporary = Path(temporary)
     try:

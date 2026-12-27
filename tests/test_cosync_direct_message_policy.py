@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
@@ -36,10 +37,10 @@ class DirectMessagePolicyTests(unittest.TestCase):
             (profile/'session_index.jsonl').write_text(json.dumps({'id':parent,'thread_name':'parent'})+'\n')
             (graph/'graph.json').write_text(json.dumps({'format':'cosyncx-active-graph-v1','edges':[],
                                                        'omitted_missing':0,'omitted_archived':0}))
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT,archived INTEGER)')
                 db.executemany('INSERT INTO threads VALUES (?,0)',[(i,) for i in (parent,a,b,c)])
-            with sqlite3.connect(profile/'thread_history_1.sqlite') as db:db.execute('CREATE TABLE test (value TEXT)')
+            with closing(sqlite3.connect(profile/'thread_history_1.sqlite')) as db, db:db.execute('CREATE TABLE test (value TEXT)')
             receiver=DirectReceiver(source=source,titles=titles,graph=graph,profile=profile,backup_root=backups,
                 key=b'k'*32,mappings=[('/source/Nexus',str(project))],codex=Path(sys.executable),
                 folder_ids=('sessions','titles','graph'),peer_id='vps',prefer_more_messages=True)
@@ -47,6 +48,7 @@ class DirectMessagePolicyTests(unittest.TestCase):
             before_a,before_c=files[a].read_bytes(),files[c].read_bytes()
             with patch('cosync_direct_restore.quiescence.is_quiet',return_value=True), \
                  patch('cosync_direct_restore.indexer._index_profile'), \
+                 patch('cosync_direct_restore.indexer._validate_projection_schema'), \
                  patch('cosync_direct_restore.indexer._reset_profile_projection'):
                 self.assertEqual(receiver._receive(),1)
             self.assertEqual(files[a].read_bytes(),before_a);self.assertEqual(files[c].read_bytes(),before_c)
@@ -69,7 +71,7 @@ class DirectMessagePolicyTests(unittest.TestCase):
             def snapshot(parent):return json.dumps({'format':'cosyncx-active-graph-v1','omitted_missing':0,
                 'omitted_archived':0,'edges':[{'parent':parent,'child':child,'status':'closed'}]})
             (graph/'graph.json').write_text(snapshot(a));(graph/'devices'/('a'*32+'.json')).write_text(snapshot(b))
-            with sqlite3.connect(profile/'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile/'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT,archived INTEGER)')
             receiver=DirectReceiver(source=source,titles=titles,graph=graph,profile=profile,backup_root=backups,
                 key=b'k'*32,mappings=[('/source/Nexus',str(project))],codex=Path(sys.executable),
@@ -100,10 +102,10 @@ class DirectMessagePolicyTests(unittest.TestCase):
             (titles / 'session_index.jsonl').write_text(title); (profile / 'session_index.jsonl').write_text(title)
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, rollout_path TEXT, title TEXT, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?,?,?,0)', (identity, str(local), 'name'))
-            with sqlite3.connect(profile / 'thread_history_1.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'thread_history_1.sqlite')) as db, db:
                 db.execute('CREATE TABLE thread_history_projection_state (thread_id TEXT, next_rollout_byte_offset INTEGER, next_rollout_ordinal INTEGER)')
                 db.execute('INSERT INTO thread_history_projection_state VALUES (?,1,1)', (identity,))
             receiver = DirectReceiver(source=source, titles=titles, graph=graph, profile=profile,
@@ -122,10 +124,10 @@ class DirectMessagePolicyTests(unittest.TestCase):
             source.mkdir(); profile.mkdir(); remote = source / 'chat.jsonl'; local = profile / 'chat.jsonl'
             remote.write_text('received'); local.write_text('local')
             identity = '019b0000-0000-7000-8000-000000000001'
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, rollout_path TEXT, title TEXT, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?,?,?,0)', (identity, str(local), 'older database title'))
-            with sqlite3.connect(profile / 'thread_history_1.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'thread_history_1.sqlite')) as db, db:
                 db.execute('CREATE TABLE thread_history_projection_state (thread_id TEXT, next_rollout_byte_offset INTEGER, next_rollout_ordinal INTEGER)')
                 db.execute('INSERT INTO thread_history_projection_state VALUES (?,10,2)', (identity,))
             (profile / 'session_index.jsonl').write_text(json.dumps({'id': identity, 'thread_name': 'name'}) + '\n')
@@ -143,7 +145,7 @@ class DirectMessagePolicyTests(unittest.TestCase):
             local.write_text('new local')
             self.assertEqual(cached(), set())
             local.write_text('local')
-            with sqlite3.connect(profile / 'thread_history_1.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'thread_history_1.sqlite')) as db, db:
                 db.execute('UPDATE thread_history_projection_state SET next_rollout_ordinal=3')
             self.assertEqual(cached(), set())
 
@@ -158,12 +160,12 @@ class DirectMessagePolicyTests(unittest.TestCase):
             identity = '019b0000-0000-7000-8000-000000000001'
             history = profile / 'history.jsonl'; history.write_text('unchanged')
             digest = hashlib.sha256(history.read_bytes()).hexdigest()
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, rollout_path TEXT, title TEXT, archived INTEGER)')
                 db.execute('INSERT INTO threads VALUES (?,?,?,0)', (identity, str(history), 'name'))
                 db.execute('CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT, status TEXT)')
                 db.execute('INSERT INTO thread_spawn_edges VALUES (?,?,?)', (identity, 'child', 'closed'))
-            with sqlite3.connect(profile / 'thread_history_1.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'thread_history_1.sqlite')) as db, db:
                 db.execute('CREATE TABLE thread_history_projection_state (thread_id TEXT)')
                 db.execute('INSERT INTO thread_history_projection_state VALUES (?)', (identity,))
             (profile / 'session_index.jsonl').write_text(json.dumps({'id': identity, 'thread_name': 'name'}) + '\n')
@@ -203,6 +205,7 @@ class DirectMessagePolicyTests(unittest.TestCase):
 
     def test_busy_queue_waits_before_retrying_unchanged_revision(self):
         class Gate:
+            gates = {'chat':None,'graph':None,'titles':None}
             retries = 0
             def observe(self, observations, now=None): return None
             def is_current(self, now=None): return True
@@ -253,10 +256,10 @@ class DirectMessagePolicyTests(unittest.TestCase):
             (titles / 'session_index.jsonl').write_text(''.join(json.dumps({'id': i, 'thread_name': 'name'}) + '\n' for i in ids))
             (graph / 'graph.json').write_text(json.dumps({'format': 'cosyncx-active-graph-v1', 'edges': [],
                 'omitted_missing': 0, 'omitted_archived': 0}))
-            with sqlite3.connect(profile / 'state_5.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'state_5.sqlite')) as db, db:
                 db.execute('CREATE TABLE threads (id TEXT, archived INTEGER)')
                 db.executemany('INSERT INTO threads VALUES (?,0)', [(i,) for i in ids[:3] + ids[5:]])
-            with sqlite3.connect(profile / 'thread_history_1.sqlite') as db:
+            with closing(sqlite3.connect(profile / 'thread_history_1.sqlite')) as db, db:
                 db.execute('CREATE TABLE test (value TEXT)')
             receiver = DirectReceiver(source=source, titles=titles, graph=graph, profile=profile,
                 backup_root=backups, key=b'k' * 32, mappings=[('/source/Nexus', str(project))],
@@ -269,6 +272,7 @@ class DirectMessagePolicyTests(unittest.TestCase):
             def poll(now): return receiver.poll(readers[0], title_status_reader=readers[1], graph_status_reader=readers[2], now=now)
             with patch('cosync_direct_restore.quiescence.is_quiet', return_value=True), \
                     patch('cosync_direct_restore.indexer._index_profile'), \
+                    patch('cosync_direct_restore.indexer._validate_projection_schema'), \
                     patch('cosync_direct_restore.indexer._reset_profile_projection'):
                 self.assertEqual(poll(0)['state'], 'WAITING')
                 result = poll(1)

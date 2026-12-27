@@ -23,7 +23,12 @@ class RestoreStatusTests(unittest.TestCase):
             with self.assertRaises(StatusError): write_status(status, 'PENDING', mock_only=False, event={**event, 'indexed': False})
             self.assertEqual(json.loads(status.read_text()), saved)
             link = root / 'link'
-            link.symlink_to(status)
+            try:
+                link.symlink_to(status)
+            except OSError as exc:
+                if getattr(exc, 'winerror', None) == 1314:
+                    self.skipTest('Windows symlink privilege unavailable')
+                raise
             with self.assertRaises(StatusError): write_status(link, 'ERROR', mock_only=False)
 
 

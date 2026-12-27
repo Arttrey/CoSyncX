@@ -9,6 +9,7 @@ import argparse
 import json
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import sys
 
 import cosync_graph_snapshot as graph
@@ -24,7 +25,7 @@ def archive_impact(profile: Path, roots: list[str]) -> dict:
     if database.is_symlink() or not database.is_file():
         raise ns.SyncError('Codex state database unavailable')
     try:
-        with sqlite3.connect(database.resolve(strict=True).as_uri() + '?mode=ro', uri=True, timeout=5) as db:
+        with closing(sqlite3.connect(database.resolve(strict=True).as_uri() + '?mode=ro', uri=True, timeout=5)) as db, db:
             db.execute('PRAGMA query_only = ON')
             db.execute('BEGIN')
             edge_columns = {row[1] for row in db.execute('PRAGMA table_info(thread_spawn_edges)')}

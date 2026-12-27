@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-27",
+  "candidate": "1.0.0-beta.2",
+  "sha256": "5714c1ce65d195c6783ae02f945b7bbd688b55d7c27f52c6aacfc26228c1bb65",
+  "topology": {
+    "clients": 3,
+    "client_os": "Windows",
+    "syncthing_client": "2.2.0",
+    "hub_os": "Linux x86_64",
+    "syncthing_hub": "2.1.7",
+    "mode": "receiveencrypted",
+    "transport": "SSH TCP forwards to loopback",
+    "production_config": false
+  },
+  "runs": [
+    {
+      "scenario": "baseline",
+      "delivery_ms": 5078,
+      "import_ms": 2643,
+      "repeat_ms": 978,
+      "reply_ms": 3519,
+      "third_ms": 1418,
+      "chat_bytes": 9205,
+      "project_bytes": 8399782,
+      "encrypted_chat_files": 4,
+      "encrypted_project_files": 2,
+      "plaintext_marker_hits": 0,
+      "indexed_chats": 2,
+      "third_client_title_and_messages": true,
+      "first_two_publishers": "chat folders paused",
+      "result": "passed"
+    },
+    {
+      "scenario": "outage",
+      "delivery_ms": 5372,
+      "import_ms": 2332,
+      "repeat_ms": 964,
+      "reply_ms": 3421,
+      "third_ms": 1372,
+      "chat_bytes": 9209,
+      "project_bytes": 8399781,
+      "encrypted_chat_files": 4,
+      "encrypted_project_files": 2,
+      "plaintext_marker_hits": 0,
+      "indexed_chats": 2,
+      "third_client_title_and_messages": true,
+      "first_two_publishers": "devices disconnected",
+      "reconnect_ms": 29226,
+      "offline_pending": true,
+      "no_extra_reload_event": true,
+      "resume_event": "SessionStart",
+      "result": "passed"
+    },
+    {
+      "scenario": "conflict",
+      "delivery_ms": 4778,
+      "import_ms": 2644,
+      "repeat_ms": 915,
+      "reply_ms": 3743,
+      "third_ms": 1546,
+      "chat_bytes": 9211,
+      "project_bytes": 8399785,
+      "encrypted_chat_files": 4,
+      "encrypted_project_files": 2,
+      "plaintext_marker_hits": 0,
+      "indexed_chats": 2,
+      "third_client_title_and_messages": true,
+      "first_two_publishers": "devices disconnected",
+      "tie_preserved": true,
+      "more_messages_selected": true,
+      "backup_matched": true,
+      "queue_cleared": true,
+      "result": "passed"
+    }
+  ],
+  "cleanup": {
+    "ephemeral_units_remaining": 0,
+    "ephemeral_directories_remaining": 0,
+    "original_syncthing_pids_unchanged": true
+  },
+  "unverified": [
+    "Linux and macOS clients",
+    "direct Syncthing WAN without SSH",
+    "Cursor GUI",
+    "production data and configurations"
+  ]
+}

@@ -6,7 +6,7 @@ const path = require('path');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cosyncx-status-integration-'));
 const file = path.join(root, 'status.json');
-let stored;
+const stored = new Map();
 const calls = [];
 let refresh;
 const statusItem = { show() {}, dispose() {} };
@@ -30,7 +30,7 @@ const originalLoad = Module._load;
 Module._load = function(request) { return request === 'vscode' ? vscode : originalLoad.apply(this, arguments); };
 const extension = require('./extension');
 Module._load = originalLoad;
-const context = { subscriptions: [], workspaceState: { get() { return stored; }, async update(_key, value) { stored = value; } } };
+const context = { subscriptions: [], workspaceState: { get(key) { return stored.get(key); }, async update(key, value) { stored.set(key, value); } } };
 const waitFor = async predicate => {
     for (let i = 0; i < 100; i++) {
         if (predicate()) return;
@@ -81,6 +81,24 @@ const waitFor = async predicate => {
             mock_only: false, state: 'CHECKING', restore_event: later}));
         refresh();
         await waitFor(() => statusItem.text === '$(sync~spin) CoSyncX: checking chats');
+        assert.strictEqual(calls.length, 2);
+        fs.writeFileSync(file, JSON.stringify({format: 'cosyncx-restore-status-v1', updated_at_ms: Date.now(),
+            mock_only: false, state: 'SCANNED', workspace_pending: true}));
+        refresh();
+        await waitFor(() => statusItem.text.includes('local scan complete'));
+        assert.ok(statusItem.text.includes('project pending'));
+        assert.strictEqual(calls.length, 2);
+        fs.writeFileSync(file, JSON.stringify({format: 'cosyncx-restore-status-v1', updated_at_ms: Date.now(),
+            mock_only: false, state: 'PENDING', issue_counts: {MISSING_HISTORY: 2, secret: 5}}));
+        refresh();
+        await waitFor(() => statusItem.text.includes('missing history (2)'));
+        assert.ok(!statusItem.tooltip.includes('secret'));
+        assert.strictEqual(calls.length, 2);
+        fs.writeFileSync(file, JSON.stringify({format: 'cosyncx-restore-status-v1', updated_at_ms: Date.now(),
+            mock_only: false, state: 'TRANSFERRING', remaining_files: 4, queued_chats: 2, restore_event: event}));
+        refresh();
+        await waitFor(() => statusItem.text.includes('files left: 4'));
+        assert.ok(statusItem.text.includes('queued: 2'));
         assert.strictEqual(calls.length, 2);
         console.log('Cursor status-to-reload integration: OK');
     } finally {

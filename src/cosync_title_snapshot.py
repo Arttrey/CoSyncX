@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+from contextlib import closing
 import stat
 import sys
 import tempfile
@@ -23,7 +24,7 @@ def _active_ids(database: Path) -> set[str]:
     if database.is_symlink() or not database.is_file():
         raise TitleSnapshotError('Codex state unavailable')
     try:
-        with sqlite3.connect(database.resolve(strict=True).as_uri() + '?mode=ro', uri=True, timeout=5) as db:
+        with closing(sqlite3.connect(database.resolve(strict=True).as_uri() + '?mode=ro', uri=True, timeout=5)) as db, db:
             db.execute('PRAGMA query_only = ON')
             columns = {row[1] for row in db.execute('PRAGMA table_info(threads)')}
             if not {'id', 'archived'} <= columns:
@@ -84,14 +85,15 @@ def write_active_titles(profile: Path, destination: Path) -> int:
     active = _active_ids(database)
     present = _present_ids(profile / 'sessions')
     before = index.lstat()
-    fd = os.open(index, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+    fd = os.open(index, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_BINARY', 0))
     with os.fdopen(fd, 'rb') as stream:
         opened = os.fstat(stream.fileno())
         if not stat.S_ISREG(opened.st_mode) or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino):
             raise TitleSnapshotError('Title index changed')
         raw = stream.read(_MAX_BYTES + 1)
         after = os.fstat(stream.fileno())
-    if (len(raw) != before.st_size or (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
+    if (len(raw) != before.st_size or before.st_mtime_ns != opened.st_mtime_ns
+            or (opened.st_ino, opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns)
             != (after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)):
         raise TitleSnapshotError('Title index changed')
     selected, ids = [], set()

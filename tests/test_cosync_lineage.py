@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 import tempfile
@@ -20,36 +21,36 @@ class LineageTests(unittest.TestCase):
         self.thread = '019b0000-0000-7000-8000-000000000001'
         self.page = '019b0000-0000-7000-8000-000000000002'
 
-    def _write(self, page=None, base=None, cwd='c:\\Neurocity'):
+    def _write(self, page=None, base=None, cwd='c:\\TestProject'):
         name = f'rollout-2026-01-01T00-00-00-{self.thread}' + (f'_{page}' if page else '') + '.jsonl'
         payload = {'id': self.thread, 'history_mode': 'paginated', 'cwd': cwd}
         if base is not None: payload['history_base'] = {'thread_id': base[0], 'end_byte_offset': base[1], 'end_ordinal_exclusive': 2}
         records = [{'type': 'session_meta', 'payload': payload, 'ordinal': 0},
-                   {'type': 'response_item', 'payload': {'text': 'c:\\Neurocity is historical text'}, 'ordinal': 1}]
+                   {'type': 'response_item', 'payload': {'text': 'c:\\TestProject is historical text'}, 'ordinal': 1}]
         path = self.folder / name
         path.write_text(''.join(json.dumps(x) + '\n' for x in records))
         return path
 
     def test_rewrites_cwd_and_updates_parent_boundary_without_touching_text(self):
         root_page = self._write()
-        child = self._write(self.page, (self.thread, root_page.stat().st_size), '/home/arttrey/c:\\Neurocity')
+        child = self._write(self.page, (self.thread, root_page.stat().st_size), '/home/demo/c:\\TestProject')
         before = [root_page.read_bytes(), child.read_bytes()]
         target = self.root / 'prepared'
-        mappings = [('c:\\Neurocity', str(self.nexus)), ('/home/arttrey/c:\\Neurocity', str(self.nexus))]
+        mappings = [('c:\\TestProject', str(self.nexus)), ('/home/demo/c:\\TestProject', str(self.nexus))]
         self.assertEqual(lineage.prepare_lineage(self.source, target, self.thread, mappings), 2)
         out_root = target / root_page.relative_to(self.source)
         out_child = target / child.relative_to(self.source)
         records = [json.loads(x) for x in out_child.read_text().splitlines()]
         self.assertEqual(records[0]['payload']['cwd'], str(self.nexus))
         self.assertEqual(records[0]['payload']['history_base']['end_byte_offset'], out_root.stat().st_size)
-        self.assertEqual(records[1]['payload']['text'], 'c:\\Neurocity is historical text')
+        self.assertEqual(records[1]['payload']['text'], 'c:\\TestProject is historical text')
         self.assertEqual([root_page.read_bytes(), child.read_bytes()], before)
 
     def test_missing_page_and_unmapped_cwd_fail_without_output(self):
         self._write(self.page, (self.thread, 20))
         target = self.root / 'prepared'
         with self.assertRaises(ns.SyncError):
-            lineage.prepare_lineage(self.source, target, self.thread, [('c:\\Neurocity', str(self.nexus))])
+            lineage.prepare_lineage(self.source, target, self.thread, [('c:\\TestProject', str(self.nexus))])
         self.assertFalse(target.exists())
         root_page = self._write(cwd='/unknown/path')
         child = next(p for p in self.folder.iterdir() if p != root_page)
@@ -57,7 +58,7 @@ class LineageTests(unittest.TestCase):
         row['payload']['history_base']['end_byte_offset'] = root_page.stat().st_size
         child.write_text(json.dumps(row) + '\n')
         with self.assertRaises(ns.SyncError):
-            lineage.prepare_lineage(self.source, target, self.thread, [('c:\\Neurocity', str(self.nexus))])
+            lineage.prepare_lineage(self.source, target, self.thread, [('c:\\TestProject', str(self.nexus))])
         self.assertFalse(target.exists())
 
     def test_already_local_cwd_must_resolve_inside_configured_root(self):
@@ -72,21 +73,26 @@ class LineageTests(unittest.TestCase):
         with self.assertRaises(ns.SyncError):
             lineage._map_cwd(str(self.root), [('/foreign/Nexus', str(self.nexus))])
         link = self.nexus / 'outside'
-        link.symlink_to(self.root, target_is_directory=True)
+        try:
+            link.symlink_to(self.root, target_is_directory=True)
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink privilege unavailable')
+            raise
         with self.assertRaises(ns.SyncError):
             lineage._map_cwd(str(link), [('/foreign/Nexus', str(self.nexus))])
 
     def test_maps_runtime_roots_and_preserves_unavailable_roots_in_report(self):
         root_page = self._write()
         rows = [json.loads(line) for line in root_page.read_text().splitlines()]
-        rows[0]['payload']['runtime_workspace_roots'] = ['c:\\Neurocity', '/other/device']
+        rows[0]['payload']['runtime_workspace_roots'] = ['c:\\TestProject', '/other/device']
         root_page.write_text(''.join(json.dumps(row) + '\n' for row in rows))
         before = root_page.read_bytes()
         target = self.root / 'runtime-root-prepared'
-        lineage.prepare_lineage(self.source, target, self.thread, [('c:\\Neurocity', str(self.nexus))])
+        lineage.prepare_lineage(self.source, target, self.thread, [('c:\\TestProject', str(self.nexus))])
         rows = [json.loads(line) for line in (target / root_page.relative_to(self.source)).read_text().splitlines()]
         self.assertEqual(rows[0]['payload']['runtime_workspace_roots'], [str(self.nexus), '/other/device'])
-        self.assertEqual(rows[1]['payload']['text'], 'c:\\Neurocity is historical text')
+        self.assertEqual(rows[1]['payload']['text'], 'c:\\TestProject is historical text')
         report = json.loads((target / 'cosyncx-path-report.json').read_text())
         self.assertIn('/other/device', report['unmapped_working_directories'])
         self.assertEqual(root_page.read_bytes(), before)
@@ -113,7 +119,7 @@ class LineageTests(unittest.TestCase):
             out.write(json.dumps(large) + '\n')
         destination = self.root / 'large-prepared'
         self.assertEqual(lineage.prepare_lineage(self.source, destination, self.thread,
-                                                 [('c:\\Neurocity', str(self.nexus))]), 1)
+                                                 [('c:\\TestProject', str(self.nexus))]), 1)
         with (destination / root_page.relative_to(self.source)).open(encoding='utf-8') as inp:
             rows = [json.loads(line) for line in inp]
         self.assertEqual(rows[-1]['payload']['text'], large['payload']['text'])
@@ -138,7 +144,8 @@ class LineageTests(unittest.TestCase):
                          {'/missing/source/project', '/missing/other/project'})
         self.assertTrue(report['fallback_used'])
         self.assertEqual(report['unavailable_local_files'], ['/missing/old-image.png'])
-        self.assertEqual(report_path.stat().st_mode & 0o777, 0o600)
+        if os.name != 'nt':
+            self.assertEqual(report_path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(root_page.read_bytes(), before)
         with self.assertRaises(ns.SyncError):
             lineage.prepare_lineage(self.source, self.root / 'unsafe-fallback', self.thread,

@@ -1,0 +1,202 @@
+{
+  "date": "2026-12-27",
+  "production_windows": {
+    "source": "Win32_Process, every 5 s. Read and write counters include logical I/O. CPU normalized to all 16 logical processors.",
+    "sample_1": [
+      {
+        "name": "syncthing.exe",
+        "seconds": 75.01,
+        "samples": 16,
+        "logical_cpu": 16,
+        "cpu_percent": 0.1953,
+        "cpu_seconds": 2.3438,
+        "avg_ws_mib": 60.57,
+        "max_ws_mib": 61.93,
+        "end_ws_mib": 61.93,
+        "end_private_mib": 98.99,
+        "read_bytes": 871641220,
+        "written_bytes": 3701723
+      },
+      {
+        "name": "syncthing.exe",
+        "seconds": 75.01,
+        "samples": 16,
+        "logical_cpu": 16,
+        "cpu_percent": 0,
+        "cpu_seconds": 0,
+        "avg_ws_mib": 18.15,
+        "max_ws_mib": 18.15,
+        "end_ws_mib": 18.15,
+        "end_private_mib": 55.22,
+        "read_bytes": 7358,
+        "written_bytes": 7386
+      },
+      {
+        "name": "syncthingtray.exe",
+        "seconds": 75.01,
+        "samples": 16,
+        "logical_cpu": 16,
+        "cpu_percent": 0,
+        "cpu_seconds": 0,
+        "avg_ws_mib": 3.44,
+        "max_ws_mib": 3.44,
+        "end_ws_mib": 3.44,
+        "end_private_mib": 69.26,
+        "read_bytes": 0,
+        "written_bytes": 0
+      }
+    ],
+    "sample_2": {
+      "seconds": 90,
+      "samples": 19,
+      "processes": 3,
+      "avg_ws_mib": 80.33,
+      "cpu_percent": 0.051,
+      "read_mib": 283.83,
+      "write_mib": 1.08
+    },
+    "standalone_cosyncx_seen": false,
+    "scheduled_tasks": {
+      "executable": "codexsync-gui.exe",
+      "last_return_codes": [
+        4,
+        4
+      ],
+      "ran_manually": false
+    }
+  },
+  "lab": {
+    "scenario": "Temporary empty receive-only profile. Loopback Syncthing API stub. Fresh child per hook, no real Codex profile or Cursor. PENDING means disconnected for the entire retry window. Final COMPLETE is a separate hook after reconnect.",
+    "baseline": [
+      {
+        "event": "SessionStart",
+        "state": "context",
+        "requests": 0,
+        "elapsed_ms": 63,
+        "process_ms": 60.6,
+        "cpu_ms": 15.62,
+        "peak_ws_mib": 14.55
+      },
+      {
+        "event": "SessionStart",
+        "state": "COMPLETE",
+        "requests": 30,
+        "elapsed_ms": 1030,
+        "process_ms": 1026.5,
+        "cpu_ms": 328.12,
+        "peak_ws_mib": 40.35
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "COMPLETE",
+        "requests": 10,
+        "elapsed_ms": 367,
+        "process_ms": 362.9,
+        "cpu_ms": 281.25,
+        "peak_ws_mib": 31.37
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "COMPLETE",
+        "requests": 10,
+        "elapsed_ms": 305,
+        "process_ms": 301.8,
+        "cpu_ms": 203.12,
+        "peak_ws_mib": 31.18
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "COMPLETE",
+        "requests": 10,
+        "elapsed_ms": 349,
+        "process_ms": 345.9,
+        "cpu_ms": 187.5,
+        "peak_ws_mib": 31.18
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "PENDING",
+        "requests": 85,
+        "elapsed_ms": 52930,
+        "process_ms": 52906.9,
+        "cpu_ms": 671.88,
+        "peak_ws_mib": 40.78
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "COMPLETE",
+        "requests": 30,
+        "elapsed_ms": 1025,
+        "process_ms": 1020.5,
+        "cpu_ms": 343.75,
+        "peak_ws_mib": 31.28
+      }
+    ],
+    "candidate": [
+      {
+        "event": "SessionStart",
+        "state": "context",
+        "requests": 0,
+        "elapsed_ms": 64,
+        "process_ms": 61.2,
+        "cpu_ms": 46.88,
+        "peak_ws_mib": 14.52
+      },
+      {
+        "event": "SessionStart",
+        "state": "COMPLETE",
+        "requests": 30,
+        "elapsed_ms": 968,
+        "process_ms": 964.7,
+        "cpu_ms": 343.75,
+        "peak_ws_mib": 40.68
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "COMPLETE",
+        "requests": 10,
+        "elapsed_ms": 349,
+        "process_ms": 345.6,
+        "cpu_ms": 218.75,
+        "peak_ws_mib": 30.79
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "COMPLETE",
+        "requests": 10,
+        "elapsed_ms": 363,
+        "process_ms": 360,
+        "cpu_ms": 171.88,
+        "peak_ws_mib": 30.95
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "COMPLETE",
+        "requests": 10,
+        "elapsed_ms": 389,
+        "process_ms": 385.3,
+        "cpu_ms": 187.5,
+        "peak_ws_mib": 31.24
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "PENDING",
+        "requests": 37,
+        "elapsed_ms": 52346,
+        "process_ms": 52342.2,
+        "cpu_ms": 687.5,
+        "peak_ws_mib": 40.77
+      },
+      {
+        "event": "UserPromptSubmit",
+        "state": "COMPLETE",
+        "requests": 30,
+        "elapsed_ms": 661,
+        "process_ms": 657.8,
+        "cpu_ms": 234.38,
+        "peak_ws_mib": 31.33
+      }
+    ],
+    "test_cases_passed": 61
+  }
+}

@@ -166,7 +166,8 @@ def extract_bundle(bundle: Path, destination: Path, key: bytes) -> int:
             with target.open('xb') as out: out.write(content)
             os.chmod(target, 0o700 if executable else 0o600)
         destination.mkdir(mode=0o700)
-        for child in stage.iterdir(): os.replace(child, destination / child.name)
+        for child in stage.iterdir():
+            ns._move_staged(child, destination / child.name)
     return len(entries)
 
 
