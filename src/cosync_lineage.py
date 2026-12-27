@@ -215,7 +215,7 @@ def prepare_lineage(incoming: Path, destination: Path, thread_id: str,
                            'fallback_used': fallback_used,
                            'fallback_workspace': str(fallback) if fallback_used else None}, out, ensure_ascii=False)
         destination.mkdir(mode=0o700)
-        for child in stage.iterdir(): os.replace(child, destination / child.name)
+        for child in stage.iterdir(): ns._move_staged(child, destination / child.name)
     return len(entries)
 
 

@@ -298,7 +298,7 @@ def _prepare_flattened(source: Path, destination: Path, thread_id: str,
                             number += 1
             destination.mkdir(mode=0o700)
             for child in staged.iterdir():
-                os.replace(child, destination / child.name)
+                ns._move_staged(child, destination / child.name)
             report = prepared / 'cosyncx-path-report.json'
             if report.is_file() and not report.is_symlink():
                 os.replace(report, destination / report.name)

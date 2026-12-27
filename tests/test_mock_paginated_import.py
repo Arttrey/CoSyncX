@@ -43,6 +43,30 @@ class MockPaginatedImportTests(unittest.TestCase):
         child = dict(meta, history_base={'thread_id': self.thread, 'end_byte_offset': self.first.stat().st_size, 'end_ordinal_exclusive': 2})
         self.last.write_text(json.dumps({'timestamp': '2026-01-01T00:00:02.000Z', 'type': 'session_meta', 'payload': child, 'ordinal': 2}) + '\n')
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows directory handle contention')
+    def test_transient_directory_denial_during_page_preparation(self):
+        target = self.root / 'flat'
+        denied = set()
+        rename = os.rename
+        replace = os.replace
+
+        def move(original, source, destination, *args, **kwargs):
+            if Path(source).name == 'sessions' and Path(destination) not in denied:
+                denied.add(Path(destination))
+                error = PermissionError('temporary directory lock')
+                error.winerror = 5
+                raise error
+            return original(source, destination, *args, **kwargs)
+
+        with unit_mock.patch.object(os, 'rename', side_effect=lambda *a, **k: move(rename, *a, **k)), \
+                unit_mock.patch.object(os, 'replace', side_effect=lambda *a, **k: move(replace, *a, **k)):
+            importer.prepare_flattened_mock(self.source, target, self.thread,
+                                            [('/source/Nexus', str(self.project))])
+        self.assertIn(target / 'sessions', denied)
+        self.assertEqual(len(denied), 2)
+        result, = (target / 'sessions').rglob('*.jsonl')
+        self.assertIn(b'synthetic page', result.read_bytes())
+
     def test_expected_messages_keep_local_image_reference(self):
         path = '/missing/old-image.png'
         rows = [
